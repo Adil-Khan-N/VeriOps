@@ -7,7 +7,12 @@ authors = [
     { name = "Adil Khan N", email = "adilkhann724@gmail.com" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "google-genai>=3.8.0",
+    "httpx>=0.29.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+]
 
 [project.scripts]
 veriops = "veriops:main"
@@ -15,3 +20,10 @@ veriops = "veriops:main"
 [build-system]
 requires = ["uv_build>=0.11.23,<0.12.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+]

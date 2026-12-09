@@ -8,3 +8,11 @@ wheels/
 
 # Virtual environments
 .venv
+
+#New ones
+.env
+!.env.example
+*.db
+*.sqlite3
+.pytest_cache/
+.ruff_cache/
