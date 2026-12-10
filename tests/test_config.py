@@ -1,6 +1,7 @@
-from veriops.config import Settings
 import pytest
 from pydantic import ValidationError
+from veriops.config import Settings
+
 
 def test_settings_default(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
@@ -13,9 +14,9 @@ def test_settings_default(monkeypatch):
 
 def test_settings_reads_env_overrides(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    monkeypatch.setenv("MAX_RETRIES", 5)
+    monkeypatch.setenv("VERIOPS_MAX_RETRIES", "5")
 
-    settings = Settings(_env_file = None)
+    settings = Settings(_env_file=None)
 
     assert settings.max_retries == 5
     assert isinstance(settings.max_retries, int)
@@ -24,4 +25,5 @@ def test_settings_reads_env_overrides(monkeypatch):
 
 def test_settings_rejects_invalid_timeout():
     with pytest.raises(ValidationError):
-        Settings(_env_file = None, request_timeout_s = -1)
+        Settings(_env_file=None, request_timeout_s=-1)
+

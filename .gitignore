@@ -16,3 +16,6 @@ wheels/
 *.sqlite3
 .pytest_cache/
 .ruff_cache/
+
+veriops/docs/Learn.md
+veriops/docs/codefileFlow.md

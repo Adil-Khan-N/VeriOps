@@ -1,0 +1,8 @@
+0.1
+veriops\src\veriops\config.py
+veriops\tests\test_config.py
+
+0.2
+veriops\adapters\__init__.py
+veriops\src\veriops\adapters\__init__.py
+veriops\tests\test_adapters_base.py
