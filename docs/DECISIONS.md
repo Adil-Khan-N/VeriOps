@@ -10,16 +10,9 @@
       - For an evidence-first engineering copilot and reproducible evals, deterministic output (0.0) should be the default, not
       creative randomness (0.7–1.0).
 
-
-      - LLMError(Exception) — base class for all adapter errors (stores provider: str, retryable: bool, optional status_code: int |
-  None).
-      - Retryable:
-          - LLMRateLimitError (429 / quota throttling)
-          - LLMTimeoutError (request exceeded request_timeout_s)
-          - LLMTransientError (500, 502, 503, 504, network drop)
-      - Non-retryable (fail fast!):
-          - LLMAuthError (401 / 403 / missing API key)
-          - LLMBadRequestError (400 / context length exceeded / invalid request)
-          - LLMOutputValidationError (model output failed Pydantic schema parsing)
-
           
+# 0.3
+- Critical concurrency rule: Never hold a semaphore while sleeping
+- If you want to change your retry algorithm, you must update both adapters.
+    - Instead, we can use the Decorator Design Pattern.
+- We will write RetryingLLMClient that wraps any LLMClient

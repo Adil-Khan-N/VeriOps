@@ -6,3 +6,6 @@ veriops\tests\test_config.py
 veriops\adapters\__init__.py
 veriops\src\veriops\adapters\__init__.py
 veriops\tests\test_adapters_base.py
+
+0.3
+veriops\src\veriops\adapters\retry.py
