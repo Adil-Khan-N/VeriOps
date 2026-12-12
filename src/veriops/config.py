@@ -14,8 +14,8 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = Field(
         default=None, validation_alias="GEMINI_API_KEY"
     )
-    fast_model: str = "gemini-2.5-flash-lite"
-    smart_model: str = "gemini-2.5-flash"
+    fast_model: str = "gemini-3.5-flash-lite"
+    smart_model: str = "gemini-3.5-flash"
     local_model: str = "qwen2.5:1.5b"
 
     local_base_url: str = "http://localhost:11434/v1"

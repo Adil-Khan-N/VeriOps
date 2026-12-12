@@ -28,7 +28,7 @@ class GeminiAdapter(BaseModel):
     def __init__(
             self,
             api_key: str | None = None,
-            default_model: str = "gemini-2.5-flash",
+            default_model: str = "gemini-3.5-flash",
             client: Any | None = None
     ):
         # Only require an API key if no client was injected.

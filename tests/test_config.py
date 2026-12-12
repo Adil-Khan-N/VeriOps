@@ -1,5 +1,6 @@
 import pytest
 from pydantic import ValidationError
+
 from veriops.config import Settings
 
 
@@ -9,7 +10,7 @@ def test_settings_default(monkeypatch):
 
     assert settings.request_timeout_s == 30
     assert settings.max_retries == 3
-    assert settings.smart_model == "gemini-2.5-flash"
+    assert settings.smart_model == "gemini-3.5-flash"
 
 
 def test_settings_reads_env_overrides(monkeypatch):

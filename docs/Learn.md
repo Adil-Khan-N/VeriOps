@@ -131,9 +131,36 @@ Mini-Lesson: async/await for AI/LLM Systems
 
   • CachedLLMClient wraps any LLMClient (typically RetryingLLMClient):
       • Cache Hit: Returns the stored LLMResponse immediately with cached=True and latency_ms=0.0 (never touches retry or
-      network!).
+      network!).agy --conversation=006690fe-309c-494c-89a2-7b8e78ed1c08
       • Cache Miss: Calls await self._client.generate(request), saves it to SQLite, and returns it (cached=False).
   • One serialization gotcha: When you dump LLMResponse to JSON for SQLite and read it back via LLMResponse.
   model_validate_json(...), parsed comes back as a dict (or fails validation if parsed is typed BaseModel | None!).
       • Clean fix: Store response.model_copy(update={"parsed": None}).model_dump_json() in SQLite, and on cache hit, if request.
       response_schema is not None, re-hydrate parsed = request.response_schema.model_validate_json(resp.text)!
+
+
+---
+
+### Step 0.5 Answers & Key Takeaways
+
+1. **Why include `response_schema.model_json_schema()` in the SHA-256 cache key instead of just the schema class name?**
+   - If you keep the same class name (e.g., `AnswerSchema`) and later add, rename, or change the type of a field, hashing only `__name__` would produce a **false cache hit** and return old JSON from SQLite that fails `model_validate_json()`. Including `model_json_schema()` automatically invalidates stale entries whenever the schema definition changes.
+
+2. **Why does `CachedLLMClient(RetryingLLMClient(GeminiAdapter(...)))` work better than `RetryingLLMClient(CachedLLMClient(GeminiAdapter(...)))`?**
+   - Putting `CachedLLMClient` on the **outside** means cache hits return immediately in ~0 ms without touching `asyncio.Semaphore`, `asyncio.wait_for`, or retry loops.
+   - Cache misses still pass through `RetryingLLMClient` for full timeout, backoff, and concurrency protection, and only *successful* responses are written to SQLite.
+   - *(Bonus: if `CachedLLMClient` were inside `RetryingLLMClient` and a cached entry ever threw `LLMOutputValidationError`, the retry loop handles `retryable=False` either way, but checking the cache first avoids unnecessary semaphore contention on every hit.)*
+
+### New `pytest` Patterns Learned in Steps 0.4–0.5
+- **`httpx.MockTransport`:** Intercepts `httpx.AsyncClient` requests in memory so you can assert exact HTTP methods, URLs, headers, JSON payloads, status codes (`429`, `503`), and network errors (`httpx.ConnectError`) without a live server.
+- **`tmp_path` fixture:** Built-in `pytest` fixture that creates an isolated temporary `Path` directory per test (used to test SQLite disk persistence cleanly without polluting the repo).
+- **`@pytest.mark.parametrize`:** Runs one test function across multiple input variants (e.g., verifying that changing `system_instruction`, `messages`, or `response_schema` each trigger a cache miss).
+
+### Milestone 0 Complete Stack (How Everything Connects)
+```text
+Caller / Workflow
+   └─▶ CachedLLMClient(SQLiteResponseCache)       # 0ms / $0 on deterministic hits
+          └─▶ RetryingLLMClient(RetryPolicy)      # Semaphore + Timeout + Full-Jitter Backoff
+                 ├─▶ GeminiAdapter                # Cloud Gemini API (google-genai)
+                 └─▶ OpenAICompatibleAdapter      # Local CPU Ollama / OpenAI / vLLM (httpx)
+```

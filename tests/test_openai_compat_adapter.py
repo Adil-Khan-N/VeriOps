@@ -3,6 +3,7 @@ import json
 import httpx
 import pytest
 from pydantic import BaseModel
+
 from veriops.adapters.base import (
     LLMMessage,
     LLMOutputValidationError,

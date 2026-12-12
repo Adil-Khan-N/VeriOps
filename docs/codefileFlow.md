@@ -18,3 +18,7 @@ veriops\src\veriops\adapters\openai_compat.py
 veriops\tests\test_openai_compat_adapter.py
 veriops\tests\test_gemini_adapter.py
 
+0.5
+veriops\src\veriops\observability\cache.py
+veriops\tests\test_cache.py
+

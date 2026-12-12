@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 from google.genai.errors import APIError
 from pydantic import BaseModel
+
 from veriops.adapters.base import (
     LLMAuthError,
     LLMClient,
@@ -72,7 +73,7 @@ class FakeGenAIClient:
 async def test_role_mapping():
     fake_client = FakeGenAIClient()
     adapter = GeminiAdapter(
-        default_model="gemini-2.5-flash",
+        default_model="gemini-3.5-flash",
         client=fake_client
     )
 
@@ -108,7 +109,7 @@ async def test_role_mapping():
 async def test_system_instruction():
     fake_client = FakeGenAIClient()
     adapter = GeminiAdapter(
-        default_model="gemini-2.5-model",
+        default_model="gemini-3.5-model",
         client=fake_client
     )
 
@@ -133,7 +134,7 @@ async def test_system_instruction():
 async def test_token_usage():
     fake_client = FakeGenAIClient()
     adapter = GeminiAdapter(
-        default_model="gemini-2.5-flash",
+        default_model="gemini-3.5-flash",
         client = fake_client
     )
 
@@ -168,7 +169,7 @@ async def test_structured_output_valid_json():
     fake_client = FakeGenAIClient(response=fake_response)
 
     adapter = GeminiAdapter(
-        default_model="gemini-2.5-flash",
+        default_model="gemini-3.5-flash",
         client=fake_client,
     )
 
@@ -204,7 +205,7 @@ async def test_structured_output_invalid_json():
     )
     fake_client = FakeGenAIClient(response=fake_response)
     adapter = GeminiAdapter(
-        default_model="gemini-2.5-flash",
+        default_model="gemini-3.5-flash",
         client=fake_client,
     )
 
@@ -236,7 +237,7 @@ async def test_api_error_429_maps_to_rate_limit_error():
     fake_client = FakeGenAIClient(error=api_error)
 
     adapter = GeminiAdapter(
-        default_model="gemini-2.5-flash",
+        default_model="gemini-3.5-flash",
         client=fake_client,
     )
 
@@ -271,7 +272,7 @@ async def test_api_error_401_maps_to_auth_error():
     fake_client = FakeGenAIClient(error=api_error)
 
     adapter = GeminiAdapter(
-        default_model="gemini-2.5-flash",
+        default_model="gemini-3.5-flash",
         client=fake_client,
     )
 
@@ -298,7 +299,7 @@ async def test_count_tokens():
     fake_client = FakeGenAIClient()
 
     adapter = GeminiAdapter(
-        default_model="gemini-2.5-flash",
+        default_model="gemini-3.5-flash",
         client=fake_client,
     )
 
@@ -317,7 +318,7 @@ async def test_count_tokens():
 
     kwargs = fake_client.models.count_tokens_kwargs
 
-    assert kwargs["model"] == "gemini-2.5-flash"
+    assert kwargs["model"] == "gemini-3.5-flash"
     assert kwargs["contents"] == [
         {
             "role": "user",
