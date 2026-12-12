@@ -95,3 +95,44 @@ class LLMClient(Protocol): #structural Sub-Typing - Duck Typing
 
     async def count_tokens(self, request: LLMRequest) -> int:
         ...
+
+def map_http_status_to_error(
+    status_code: int,
+    message: str,
+    provider: str,
+) -> LLMError:
+    """Map HTTP status codes to standardized LLM errors."""
+
+    if status_code in (401, 403):
+        return LLMAuthError(
+            message=message,
+            provider=provider,
+            status_code=status_code,
+        )
+
+    if status_code == 429:
+        return LLMRateLimitError(
+            message=message,
+            provider=provider,
+            status_code=status_code,
+        )
+
+    if status_code >= 500:
+        return LLMTransientError(
+            message=message,
+            provider=provider,
+            status_code=status_code,
+        )
+
+    if status_code in (400, 404, 413, 422):
+        return LLMBadRequestError(
+            message=message,
+            provider=provider,
+            status_code=status_code,
+        )
+
+    return LLMError(
+        message=message,
+        provider=provider,
+        status_code=status_code,
+    )

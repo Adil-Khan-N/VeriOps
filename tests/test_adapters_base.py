@@ -1,6 +1,5 @@
 import pytest
 from pydantic import ValidationError
-
 from veriops.adapters.base import (
     LLMAuthError,
     LLMClient,

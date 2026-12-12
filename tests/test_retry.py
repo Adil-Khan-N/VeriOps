@@ -1,17 +1,17 @@
 import asyncio
 
 import pytest
-
 from veriops.adapters.base import (
     LLMAuthError,
+    LLMClient,
+    LLMMessage,
     LLMRateLimitError,
+    LLMRequest,
+    LLMResponse,
     LLMTimeoutError,
     LLMTransientError,
 )
-from veriops.adapters.retry import (
-    RetryPolicy,
-    call_with_retry,
-)
+from veriops.adapters.retry import RetryingLLMClient, RetryPolicy, call_with_retry
 
 
 # --------------------------------------------------
@@ -217,3 +217,48 @@ async def test_bounded_concurrency():
     assert peak_in_flight <= 2
     assert peak_in_flight == 2
     assert in_flight == 0
+
+
+class FakeClient:
+    provider_name = "fake"
+
+    async def generate(self, request: LLMRequest) ->LLMResponse:
+        return LLMResponse(
+            text = "Hello from client",
+            model="fake-model",
+            provider="fake"
+        )
+
+    async def count_tokens(self, request: LLMRequest)->int:
+        return 10
+
+
+# --------------------------------------------------
+# 6. RetryingLLMClient implements LLMClient
+# --------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_retrying_client_implements_llm_client():
+    client = FakeClient()
+
+    retrying_client = RetryingLLMClient(
+        client = client,
+        policy = RetryPolicy()
+    )
+
+    assert isinstance(retrying_client, LLMClient)
+
+    request = LLMRequest(
+        messages = [
+            LLMMessage(
+                role = "user",
+                content = "Hello"
+            )
+        ]
+    )
+
+    response = await retrying_client.generate(request)
+
+    assert isinstance(response, LLMResponse)
+    assert response.text == "Hello from client"
+    assert retrying_client.provider_name == "fake"

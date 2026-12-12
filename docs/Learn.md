@@ -53,3 +53,87 @@ Mini-Lesson: async/await for AI/LLM Systems
 
 
   //using Lamda Functions
+
+
+   1. Why pass sleep and rng as optional parameters (Dependency Injection)?
+      • Speed & Determinism in Tests: Real asyncio.sleep(3.0) makes unit tests slow, and random.uniform makes assertions flaky.
+      Injecting fake_sleep and rng=lambda lo, hi: hi lets your retry tests run in milliseconds and assert exact backoff values
+      ([0.5, 1.0]).
+      • Clean Production Defaults: Callers in production don't pass them at all—they automatically get asyncio.sleep and random.
+      uniform.
+  2. What breaks if async with semaphore: wraps the entire retry loop instead of each individual attempt?
+      • Slot Starvation (Head-of-Line Blocking): If 5 requests hit 429 and each sleeps for 4–8 seconds while holding the
+      semaphore, all 5 concurrency slots sit completely idle while sleeping. Healthy requests get queued behind sleeping
+      failures instead of using those slots!
+
+
+# 0.4 Step 0.4 — Concrete Adapters (GeminiAdapter & OpenAICompatibleAdapter)
+-  Concept 1: Anti-Corruption Layer (Isolate Vendor Quirks at the Edge)
+
+  Every provider has annoying API differences. Your adapters absorb them so the rest of VeriOps never sees them:    
+
+   Concern        │ Our Normalized LLMClient    │ Gemini (google-genai)             │ OpenAI-Compatible (Ollama / OpenAI)
+  ────────────────┼─────────────────────────────┼───────────────────────────────────┼───────────────────────────────────────────
+   Assistant role │ "assistant"                 │ "model" (must map "assistant" →   │ "assistant"
+                  │                             │ "model")                          │
+   System prompt  │ request.system_instruction  │ GenerateContentConfig(system_inst │ First message {"role": "system",
+                  │                             │ ruction=...)                      │ "content": ...}
+   Usage fields   │ input_tokens,               │ prompt_token_count,               │ usage.prompt_tokens,
+                  │ output_tokens,              │ candidates_token_count,           │ usage.completion_tokens,
+                  │ cached_tokens               │ cached_content_token_count        │ prompt_tokens_details.cached_tokens
+   Errors         │ LLMRateLimitError,          │ google.genai.errors.APIError      │ httpx.HTTPStatusError (inspect
+                  │ LLMAuthError, etc.          │ (inspect .code)                   │ response.status_code) +
+                  │                             │                                   │ httpx.TimeoutException /
+                  │                             │                                   │ httpx.RequestError
+
+-  Concept 2: Status-Code Mapping & Strict Structured Output
+ Both adapters should share the same HTTP status-code rules (hint: put a shared helper like raise_for_status_code(status_code:
+  int, message: str, provider: str) or map_status_to_error(...) in base.py or a small helper so you don't duplicate the 429 /
+  401 / 403 / 400 / 5xx if/elif table twice!):
+
+  • 429 → LLMRateLimitError
+  • 401, 403 → LLMAuthError
+  • 400, 404, 422 → LLMBadRequestError
+  • >= 500 → LLMTransientError
+
+  And when request.response_schema is not None:
+
+  • Tell the provider to output JSON matching the schema (response_mime_type="application/json" + response_schema=... for Gemini;
+  response_format={"type": "json_object"} or json_schema for OpenAI-compatible).
+  • Always validate the returned text locally with request.response_schema.model_validate_json(text)! If it raises
+  ValidationError, raise LLMOutputValidationError—never silently return parsed=None when a schema was requested.
+
+
+- Concept 3: Testing Both Adapters With $0 and Zero Network Calls
+• Constructor Dependency Injection:
+      • GeminiAdapter.__init__(self, api_key: str | None, default_model: str, client: genai.Client | None = None) — in
+      production it creates genai.Client(api_key=api_key), in pytest you pass a tiny FakeGenAIClient!
+      • OpenAICompatibleAdapter.__init__(self, base_url: str, default_model: str, api_key: str | None = None, http_client:
+      httpx.AsyncClient | None = None) — in pytest, pass httpx.AsyncClient(transport=httpx.MockTransport(handler))!
+      MockTransport lets you test real HTTP status codes (429, 401, 500), headers, JSON payloads, and timeouts in-memory.
+
+
+
+## Step 0.5 — Exact SQLite Response Cache & Milestone 0 Wrap-Up
+- Concept 1: Why Cache LLM Responses Locally?
+- Concept 2: Designing a Safe Cache Key (The Subtle Traps!)
+    -   1. provider_name and effective model
+    -   2. system_instruction and messages ([(m.role, m.content), ...])
+    -    3. temperature and max_output_tokens
+    -    4. response_schema JSON schema (schema.model_json_schema()) + class name:
+        Why? If you add or rename a field on a Pydantic response_schema tomorrow, the old cached JSON in SQLite would crash
+        model_validate_json(). Including model_json_schema() in the hash automatically invalidates stale cache entries whenever you
+        edit your schema!
+    -    5. Determinism rule: If temperature > 0.0, skip the cache (or make cache_only_deterministic: bool = True the default), because
+        when a caller asks for sampling (temperature=0.7), returning a frozen cached answer breaks randomness.
+
+-  Concept 3: Composing Decorators (CachedLLMClient → RetryingLLMClient → GeminiAdapter)
+
+  • CachedLLMClient wraps any LLMClient (typically RetryingLLMClient):
+      • Cache Hit: Returns the stored LLMResponse immediately with cached=True and latency_ms=0.0 (never touches retry or
+      network!).
+      • Cache Miss: Calls await self._client.generate(request), saves it to SQLite, and returns it (cached=False).
+  • One serialization gotcha: When you dump LLMResponse to JSON for SQLite and read it back via LLMResponse.
+  model_validate_json(...), parsed comes back as a dict (or fails validation if parsed is typed BaseModel | None!).
+      • Clean fix: Store response.model_copy(update={"parsed": None}).model_dump_json() in SQLite, and on cache hit, if request.
+      response_schema is not None, re-hydrate parsed = request.response_schema.model_validate_json(resp.text)!

@@ -1,7 +1,6 @@
 import asyncio
 import random
 from collections.abc import Awaitable, Callable
-from typing import Protocol
 
 from pydantic import BaseModel, Field
 
@@ -97,7 +96,7 @@ async def call_with_retry[T](
     raise RuntimeError("Retry loop exited unexpectedly")
 
 
-class RetryingLLMClient(Protocol):
+class RetryingLLMClient:
     def __init__(
             self,
             client: LLMClient,
@@ -106,7 +105,7 @@ class RetryingLLMClient(Protocol):
     ):
         self._client = client
         self._policy = policy
-        self.sempahore = asyncio.Semaphore(max_concurrency)
+        self._sempahore = asyncio.Semaphore(max_concurrency)
 
     @property
     def provider_name(self) -> str:
@@ -120,7 +119,7 @@ class RetryingLLMClient(Protocol):
             fn=lambda: self._client.generate(request),
             policy = self._policy,
             provider = self.provider_name,
-            semaphore = self.sempahore
+            semaphore = self._sempahore
         )
 
     async def count_tokens(
@@ -131,6 +130,6 @@ class RetryingLLMClient(Protocol):
             fn=lambda: self._client.count_tokens(request),
             policy = self._policy,
             provider = self.provider_name,
-            semaphore = self.sempahore
+            semaphore = self._sempahore
         )
 

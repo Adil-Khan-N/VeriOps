@@ -9,3 +9,12 @@ veriops\tests\test_adapters_base.py
 
 0.3
 veriops\src\veriops\adapters\retry.py
+base.py - modifications
+veriops\tests\test_retry.py
+
+0.4
+veriops\src\veriops\adapters\gemini.py
+veriops\src\veriops\adapters\openai_compat.py
+veriops\tests\test_openai_compat_adapter.py
+veriops\tests\test_gemini_adapter.py
+
