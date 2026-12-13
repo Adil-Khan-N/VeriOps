@@ -22,3 +22,5 @@ veriops\tests\test_gemini_adapter.py
 veriops\src\veriops\observability\cache.py
 veriops\tests\test_cache.py
 
+1.1
+veriops\src\veriops\ingestion\models.py
