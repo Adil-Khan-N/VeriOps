@@ -24,3 +24,13 @@ veriops\tests\test_cache.py
 
 1.1
 veriops\src\veriops\ingestion\models.py
+veriops\tests\test_ingestion.py
+
+1.2
+veriops\src\veriops\retrieval\embeddings.py
+veriops\src\veriops\retrieval\vector_store.py
+veriops\tests\test_retrieval_v1.py
+
+1.3
+src/veriops/workflows/__init__.py 
+src/veriops/workflows/rag_qa.py

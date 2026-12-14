@@ -164,3 +164,22 @@ Caller / Workflow
                  ├─▶ GeminiAdapter                # Cloud Gemini API (google-genai)
                  └─▶ OpenAICompatibleAdapter      # Local CPU Ollama / OpenAI / vLLM (httpx)
 ```
+
+
+
+
+##  Step 1.3 — Grounded RAG Generator (src/veriops/workflows/rag_qa.py)
+- Concept 1: Prompting With Numbered Evidence ([1], [2], ...)
+    -  Instruct the LLM in system_instruction:
+        - Answer strictly from the numbered evidence blocks—never use outside guesses.
+        - Reference supporting blocks inline with [1], [2] and list those numbers in cited_indices.
+        - If the evidence does not answer the question, set abstained = True.
+
+- Concept 2: Code-Enforced Grounding & Two-Layer Abstention
+    - 1. Pre-LLM Score Gate (min_score): If results is empty OR results[0].score < min_score (e.g., 0.20), abstain immediately in Python without calling the LLM ($0 cost, zero hallucination chance!).
+
+    - 2. Post-LLM Citation Verifier:
+        - Parse structured output with response_schema=RAGAnswerSchema (answer: str, cited_indices: list[int], abstained: bool).
+        - Check that every index in cited_indices (and any [k] found by regex in answer) falls within 1 <= k <= len(results).
+        - If the model claims abstained=False but returns no valid citations (or invents out-of-range citations), override to safe
+        abstention (abstained=True, citations=[], "I don't know based on the available evidence.").
