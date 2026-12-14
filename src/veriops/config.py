@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     fast_model: str = "gemini-3.5-flash-lite"
     smart_model: str = "gemini-3.5-flash"
     local_model: str = "qwen2.5:1.5b"
+    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
 
     local_base_url: str = "http://localhost:11434/v1"
     request_timeout_s: float = Field(default=30.0, gt=0)

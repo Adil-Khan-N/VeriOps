@@ -8,10 +8,13 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "faiss-cpu>=1.16.1",
     "google-genai>=3.8.0",
     "httpx>=0.29.0",
+    "numpy>=2.5.5",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "sentence-transformers>=6.3.0",
 ]
 
 [project.scripts]
