@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from google.genai.errors import APIError
 from pydantic import BaseModel
@@ -11,6 +12,8 @@ from veriops.adapters.base import (
     LLMOutputValidationError,
     LLMRateLimitError,
     LLMRequest,
+    LLMTimeoutError,
+    LLMTransientError,
 )
 from veriops.adapters.gemini import GeminiAdapter
 
@@ -291,6 +294,46 @@ async def test_api_error_401_maps_to_auth_error():
     assert exc_info.value.provider == "gemini"
     assert exc_info.value.status_code == 401
     assert exc_info.value.retryable is False
+
+
+@pytest.mark.asyncio
+async def test_connect_error_maps_to_transient_error():
+    fake_client = FakeGenAIClient(
+        error=httpx.ConnectError("TLS handshake failed")
+    )
+    adapter = GeminiAdapter(
+        default_model="gemini-3.5-flash",
+        client=fake_client,
+    )
+    request = LLMRequest(
+        messages=[LLMMessage(role="user", content="Hello")]
+    )
+
+    with pytest.raises(LLMTransientError) as exc_info:
+        await adapter.generate(request)
+
+    assert exc_info.value.provider == "gemini"
+    assert exc_info.value.retryable is True
+
+
+@pytest.mark.asyncio
+async def test_timeout_error_maps_to_llm_timeout_error():
+    fake_client = FakeGenAIClient(
+        error=httpx.ReadTimeout("Timed out waiting for Gemini")
+    )
+    adapter = GeminiAdapter(
+        default_model="gemini-3.5-flash",
+        client=fake_client,
+    )
+    request = LLMRequest(
+        messages=[LLMMessage(role="user", content="Hello")]
+    )
+
+    with pytest.raises(LLMTimeoutError) as exc_info:
+        await adapter.generate(request)
+
+    assert exc_info.value.provider == "gemini"
+    assert exc_info.value.retryable is True
 
 
 

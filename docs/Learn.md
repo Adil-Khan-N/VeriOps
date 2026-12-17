@@ -183,3 +183,20 @@ Caller / Workflow
         - Check that every index in cited_indices (and any [k] found by regex in answer) falls within 1 <= k <= len(results).
         - If the model claims abstained=False but returns no valid citations (or invents out-of-range citations), override to safe
         abstention (abstained=True, citations=[], "I don't know based on the available evidence.").
+
+
+---
+
+### Milestone 1 Concept Recap & Q&A Notes (`1.1`–`1.4`)
+
+- **Step 1.1 (`ingestion/`):** Deterministic `doc_id` (`relative_to(root).as_posix()`) and `chunk_id` (`doc_id::chunk_idx`) ensure cross-platform eval reproducibility and prepare SHA-256 `content_hash` for Milestone 2 incremental sync. Copying `source_path` and `doc_type` onto every `Chunk.metadata` avoids extra document lookups during filtering and citation formatting.
+- **Step 1.2 (`retrieval/`):**
+  1. **Why guard against zero-norm vectors (`np.maximum(norms, 1e-12)`) in `l2_normalize`?** Dividing by zero creates `NaN` values, which silently corrupt similarity scores and FAISS/NumPy rankings.
+  2. **Why `IndexFlatIP` / dot product on unit vectors = Cosine Similarity:** Since $\|\mathbf{a}\|_2 = \|\mathbf{b}\|_2 = 1$, $\mathbf{a} \cdot \mathbf{b} = \cos(\theta) \in [-1, 1]$ (higher = better), which is far cleaner for `min_score` abstention thresholds than L2 distance.
+  3. **Portability lesson:** `VectorStore` and `Embedder` Protocols let us swap `NumpyVectorStore` + `GeminiEmbedder` in cleanly when Windows Smart App Control blocked native `.pyd` extensions in `faiss-cpu` and `scikit-learn`.
+- **Step 1.3 (`workflows/rag_qa.py`):**
+  1. **Why check `results[0].score < min_score` before calling the LLM?** Saves tokens/latency and prevents the model from hallucinating on irrelevant context.
+  2. **Why verify both `parsed.cited_indices` and regex `[k]` tags in `parsed.answer`?** An LLM can put `[1]` in `cited_indices` while sneaking an unverified `[99]` into its prose—checking both closes that loophole.
+- **Step 1.4 (`evals/run_evals.py` & `golden_v1.jsonl`):**
+  1. **Why deduplicate `retrieved_doc_ids` in `Recall@K` and `MRR`?** If top-3 chunks are `[doc_A, doc_A, doc_B]`, `doc_A` should only count once for recall and shouldn't push `doc_B` from rank 2 to rank 3 in MRR.
+  2. **Why track Abstention Accuracy vs. False Abstention Rate separately?** A broken bot that always says `"I don't know"` gets 100% on unanswerable queries while failing 100% of real user questions—splitting them catches both over-confidence and over-refusal.

@@ -25,6 +25,13 @@ class Settings(BaseSettings):
     max_concurrency: int = Field(default=5, ge=1)
     cache_db_path: Path = Path(".veriops_cache.db")
 
+    def get_gemini_api_keys(self) -> list[str]:
+        """Return non-empty Gemini API keys parsed from comma-separated GEMINI_API_KEY."""
+        if self.gemini_api_key is None:
+            return []
+        raw = self.gemini_api_key.get_secret_value()
+        return [key.strip() for key in raw.split(",") if key.strip()]
+
 
 def get_settings() -> Settings:
     return Settings()

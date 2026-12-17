@@ -35,4 +35,4 @@ dev = [
 src = ["src"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["veriops"]
+known-first-party = ["veriops", "evals"]

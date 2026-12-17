@@ -1,6 +1,7 @@
 import time
 from typing import Any, ClassVar
 
+import httpx
 from google import genai
 from google.genai import types
 from google.genai.errors import APIError
@@ -11,8 +12,35 @@ from veriops.adapters.base import (
     LLMOutputValidationError,
     LLMRequest,
     LLMResponse,
+    LLMTimeoutError,
+    LLMTransientError,
     TokenUsage,
     map_http_status_to_error,
+)
+
+try:
+    import httpx2
+except ImportError:  # pragma: no cover - optional runtime transport used by google-genai
+    httpx2 = None  # type: ignore[assignment]
+
+_TIMEOUT_ERRORS: tuple[type[Exception], ...] = tuple(
+    cls
+    for cls in (
+        TimeoutError,
+        httpx.TimeoutException,
+        getattr(httpx2, "TimeoutException", None),
+    )
+    if cls is not None
+)
+
+_TRANSIENT_ERRORS: tuple[type[Exception], ...] = tuple(
+    cls
+    for cls in (
+        OSError,
+        httpx.RequestError,
+        getattr(httpx2, "RequestError", None),
+    )
+    if cls is not None
 )
 
 
@@ -115,6 +143,18 @@ class GeminiAdapter(BaseModel):
                 self.provider_name
             ) from exc
 
+        except _TIMEOUT_ERRORS as exc:
+            raise LLMTimeoutError(
+                message=str(exc) or "Gemini request timed out.",
+                provider=self.provider_name,
+            ) from exc
+
+        except _TRANSIENT_ERRORS as exc:
+            raise LLMTransientError(
+                message=str(exc) or "Transient Gemini network error.",
+                provider=self.provider_name,
+            ) from exc
+
         latency_ms = (time.perf_counter() - start_time) * 1000
 
         text = response.text or ""
@@ -150,7 +190,10 @@ class GeminiAdapter(BaseModel):
                 parsed = request.response_schema.model_validate_json(text)
             except ValidationError as exc:
                 raise LLMOutputValidationError(
-                    message=f"Gemini returned invalid structured output: {exc}",
+                    message=(
+                        f"Gemini returned invalid structured output "
+                        f"(finish_reason={finish_reason}): {exc}"
+                    ),
                     provider=self.provider_name,
                 ) from exc
 
@@ -183,4 +226,16 @@ class GeminiAdapter(BaseModel):
                 str(exc),
                 self.provider_name
             )from exc
+
+        except _TIMEOUT_ERRORS as exc:
+            raise LLMTimeoutError(
+                message=str(exc) or "Gemini count_tokens timed out.",
+                provider=self.provider_name,
+            ) from exc
+
+        except _TRANSIENT_ERRORS as exc:
+            raise LLMTransientError(
+                message=str(exc) or "Transient Gemini network error.",
+                provider=self.provider_name,
+            ) from exc
 

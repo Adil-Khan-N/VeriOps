@@ -13,7 +13,9 @@ wheels/
 .env
 !.env.example
 *.db
+*.sqlite
 *.sqlite3
+.veriops_eval_index/
 .pytest_cache/
 .ruff_cache/
 

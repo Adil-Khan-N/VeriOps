@@ -28,3 +28,17 @@ def test_settings_rejects_invalid_timeout():
     with pytest.raises(ValidationError):
         Settings(_env_file=None, request_timeout_s=-1)
 
+
+def test_settings_parses_comma_separated_gemini_keys(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", " key1 , key2, ,key3 ")
+    settings = Settings(_env_file=None)
+
+    assert settings.get_gemini_api_keys() == ["key1", "key2", "key3"]
+
+
+def test_settings_returns_empty_list_when_no_gemini_key(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    settings = Settings(_env_file=None)
+
+    assert settings.get_gemini_api_keys() == []
+

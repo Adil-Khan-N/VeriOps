@@ -55,3 +55,32 @@ This log records *why* key engineering and AI/ML design choices were made so fut
 
 ## 1.2
 1. src/veriops/retrieval/vector_store.pyLazy-imported faiss: Removed import faiss from the top of the file and moved it inside FAISSVectorStore.__init__ and FAISSVectorStore.load. Now importing vector_store.py on Windows will not fail if faiss-cpu fails to load native .pyd/DLL binaries.Added the VectorStore Protocol: Defined a @runtime_checkable VectorStore protocol (dimension, size, add, search, save, load) so NumpyVectorStore and FAISSVectorStore can be swapped interchangeably via type annotations and isinstance() checks.Implemented NumpyVectorStore:Search math: Computes scores = self._vectors @ query_vec.reshape(-1) (exact inner product, matching faiss.IndexFlatIP for L2-normalized vectors) and ranks the top $k$ matches using np.argsort(scores)[::-1][:k].Persistence: Saves vectors to vectors.npy via np.save, chunks to chunks.jsonl, and store configuration (dimension, "backend": "numpy") to meta.json, with dimension and row-count validation on load().Extracted shared input validation: Consolidated chunk/embedding shape checks (_validate_add_inputs) and query reshaping/dimension checks (_validate_query_vector) into helper functions so both NumpyVectorStore and FAISSVectorStore enforce identical validation rules without duplicating code.2. src/veriops/retrieval/embeddings.pyAdded GeminiEmbedder:Uses the google-genai SDK (from google import genai lazy-loaded inside __init__) and reads GEMINI_API_KEY from the environment (or accepts an explicit api_key or pre-built client for dependency injection/testing).Calls client.models.embed_content with task_type="RETRIEVAL_DOCUMENT" in embed_texts() and task_type="RETRIEVAL_QUERY" in embed_query(), passing output_dimensionality=self.dimension.Passes the raw embedding vectors through l2_normalize() before returning so inner-product scores equal cosine similarity.Kept SentenceTransformerEmbedder and l2_normalize intact: Left SentenceTransformerEmbedder untouched (since it already lazy-imports sentence_transformers inside __init__) and verified l2_normalize uses lowercase naming and returns contiguous float32 unit vectors.3. tests/test_retrieval_v1.pySwitched store tests to NumpyVectorStore: Replaced FAISSVectorStore across all 7 existing test cases with NumpyVectorStore so the entire test suite runs cleanly on Windows without requiring faiss.Added ClassVar typing on FakeEmbedder.VECTORS: Typed VECTORS: ClassVar[dict[str, list[float]]] to satisfy static type checkers (mypy/pyright) for mutable class attributes.Added tests for new interfaces & GeminiEmbedder:test_numpy_vector_store_satisfies_protocol verifies isinstance(store, VectorStore).test_l2_normalize verifies unit normalization and safe handling of zero vectors.test_gemini_embedder_with_fake_client uses a mock FakeGenAIClient to verify GeminiEmbedder satisfies the Embedder protocol, passes the right task_type (RETRIEVAL_DOCUMENT vs. RETRIEVAL_QUERY) and output_dimensionality, and L2-normalizes the returned vectors.
+
+
+---
+
+## ADR-006: `VectorStore` & `Embedder` Protocols + Windows-Portable `NumpyVectorStore` / `GeminiEmbedder`
+- **Context:** Windows Smart App Control blocked unsigned native `.pyd` extensions inside `faiss-cpu` (`_swigfaiss.pyd`) and `scikit-learn` (`murmurhash` inside `sentence-transformers`), preventing `pytest` collection on Windows, while `numpy`, `google-genai`, and `httpx` load cleanly.
+- **Decision:** Introduce `@runtime_checkable` `VectorStore` (`src/veriops/retrieval/vector_store.py`) and `Embedder` (`src/veriops/retrieval/embeddings.py`) Protocols. Add **`NumpyVectorStore`** (exact normalized inner-product `vectors @ query_vec` + `.npy` / `chunks.jsonl` persistence) and **`GeminiEmbedder`** (`gemini-embedding-001` with `RETRIEVAL_DOCUMENT` / `RETRIEVAL_QUERY` task types), while moving `import faiss` inside `FAISSVectorStore.__init__` / `load` (lazy import).
+- **Trade-off:** Pure-NumPy search is linear ($O(N \cdot D)$), which runs in ~1 ms on CPU for tens of thousands of chunks; once deployed in Linux/Docker/Colab, `FAISSVectorStore` and `SentenceTransformerEmbedder` plug into `RAGPipeline` with zero downstream code changes.
+
+---
+
+## ADR-007: Deterministic `doc_id` / `chunk_id` & Fixed-Size `v1` Baseline Before Hybrid RAG
+- **Context:** Jumping straight to contextual chunking, BM25, and Cross-Encoder reranking makes it impossible to measure which optimization actually helped. Random UUIDs also break repeatable evaluation across runs and platforms.
+- **Decision:** Derive `doc_id` from normalized POSIX relative paths (`path.relative_to(root).as_posix()`) and `chunk_id = f"{doc_id}::chunk_{idx}"`, compute SHA-256 `content_hash` on ingestion, and start `v1` with fixed-size sliding-window chunks (`chunk_size=800`, `overlap=150`) with metadata copied onto every `Chunk`.
+- **Consequence:** Ground-truth `evals/golden_v1.jsonl` maps deterministically across Windows/Linux, and `v1` establishes an honest baseline before Milestone 2 upgrades.
+
+---
+
+## ADR-008: Two-Layer Grounding & Abstention Gate (`min_score` + Citation Verifier)
+- **Context:** Prompt instructions alone do not stop LLMs from fabricating out-of-range `[9]` citations or guessing answers when retrieved context is irrelevant.
+- **Decision:** Enforce two programmatic gates in `RAGPipeline` (`src/veriops/workflows/rag_qa.py`):
+  1. **Pre-LLM score gate (`min_score=0.20`):** Empty stores or low-similarity top hits short-circuit to `"I don't know based on the available evidence."` at `$0` LLM cost.
+  2. **Post-LLM citation verifier (`verify_and_map_citations`):** Inspects both `parsed.cited_indices` and regex-extracted `[k]` inline tags in `parsed.answer`; any out-of-range index or non-abstained answer with zero valid citations is overridden to safe abstention.
+
+---
+
+## ADR-009: Fingerprinted Eval Index & Separate Retrieval/Generation Metrics
+- **Context:** Re-embedding `sample_kb/` on every eval tweak wastes quota/time, and a single "accuracy" score hides whether failures are retrieval misses or generation/abstention bugs.
+- **Decision:** Persist the `v1` eval index keyed by a SHA-256 fingerprint of `(doc_ids, content_hashes, chunk_size, overlap, embedding_model, dimension)` (`evals/run_evals.py`), and track `Recall@K`, `MRR`, `Keyword Hit Rate`, `Abstention Accuracy`, `False Abstention Rate`, and `Citation Validity` separately against `evals/golden_v1.jsonl`.

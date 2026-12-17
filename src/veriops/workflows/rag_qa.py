@@ -1,10 +1,12 @@
-from pydantic import BaseModel, Field, ConfigDict
-from veriops.adapters.base import TokenUsage
-from veriops.retrieval.vector_store import SearchResult, FAISSVectorStore
-from veriops.retrieval.embeddings import Embedder
-from veriops.adapters.base import LLMClient, LLMRequest, LLMMessage
 import re
 import time
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from veriops.adapters.base import LLMClient, LLMMessage, LLMRequest, TokenUsage
+from veriops.retrieval.embeddings import Embedder
+from veriops.retrieval.vector_store import SearchResult, VectorStore
+
 
 class RAGAnswerSchema(BaseModel):
     answer: str
@@ -94,15 +96,15 @@ def verify_and_map_citations(
 
     valid_citations = []
     for index in unique_indices:
-        results = results[index-1]
+        result = results[index-1]
 
         citation = Citation(
             index = index,
-            chunk_id = results.chunk.chunk_id,
-            doc_id = results.chunk.doc_id,
-            source_path=results.chunk.metadata.get("source_path", ""),
-            score = results.score,
-            snippet = results.chunk.text[:200]
+            chunk_id = result.chunk.chunk_id,
+            doc_id = result.chunk.doc_id,
+            source_path=result.chunk.metadata.get("source_path", ""),
+            score = result.score,
+            snippet = result.chunk.text[:200]
         )
 
         valid_citations.append(citation)
@@ -171,16 +173,18 @@ class RAGPipeline:
     def __init__(
             self,
             embedder: Embedder,
-            vector_store: FAISSVectorStore,
+            vector_store: VectorStore,
             llm_client: LLMClient,
             top_k: int = 5,
-            min_score: float = 0.20
+            min_score: float = 0.20,
+            max_output_tokens: int = 4096,
     ):
         self._embedder = embedder
         self._vector_store = vector_store
         self._llm_client = llm_client
         self._top_k = top_k
         self._min_score = min_score
+        self._max_output_tokens = max_output_tokens
 
 
     async def ask(
@@ -230,6 +234,7 @@ EVIDENCE:
         ],
         system_instruction=self.SYSTEM_INSTRUCTION,
         temperature=0.0,
+        max_output_tokens=self._max_output_tokens,
         response_schema=RAGAnswerSchema,
     )
 

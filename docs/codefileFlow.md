@@ -34,3 +34,12 @@ veriops\tests\test_retrieval_v1.py
 1.3
 src/veriops/workflows/__init__.py 
 src/veriops/workflows/rag_qa.py
+
+veriops\tests\test_rag_qa.py
+
+1.4
+veriops\sample_kb\
+veriops\evals\golden_v1.jsonl
+veriops\evals\run_evals.py
+veriops\tests\test_evals_v1.py
+veriops\scripts\ask_rag.py

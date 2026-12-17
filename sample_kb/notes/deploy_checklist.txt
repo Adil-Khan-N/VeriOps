@@ -1,0 +1,18 @@
+Production Deployment Checklist (VeriOps Services)
+=====================================================
+
+Pre-Deploy Verification:
+1. Confirm GitHub Actions CI is green (unit tests, ruff lint, and eval gates).
+2. Verify database migrations have `MIGRATION_LOCK_TIMEOUT=1500ms` configured.
+3. Confirm `.env` / Kubernetes Secrets include rotated keys and `SINGLEFLIGHT_CACHE_ENABLED=true`.
+4. Check baseline error budget in Grafana before starting a canary rollout.
+
+Canary & Health Checks:
+- Canary traffic starts at 10% for 10 minutes before promoting to 100%.
+- Every service must expose `GET /healthz` on port `8080` returning HTTP 200 within 200ms.
+- Keep-alive rule: application `--timeout-keep-alive` must be `75s` (10s above Nginx `65s`).
+
+Emergency Rollback Procedure:
+- If 5xx rate exceeds 1.0% for 2 consecutive minutes, trigger immediate rollback:
+  `kubectl rollout undo deployment/<service-name> -n veriops-prod`
+- Post incident channel notification in `#ops-incidents` and link the Grafana trace ID.

@@ -15,7 +15,7 @@ import sys
 from pydantic import BaseModel, Field
 
 from veriops.adapters.base import LLMError, LLMMessage, LLMRequest
-from veriops.adapters.gemini import GeminiAdapter
+from veriops.adapters.key_pool import RotatingGeminiClient
 from veriops.adapters.retry import RetryingLLMClient, RetryPolicy
 from veriops.config import get_settings
 from veriops.observability.cache import CachedLLMClient, SQLiteResponseCache
@@ -28,8 +28,9 @@ class SmokeCheckResponse(BaseModel):
 
 async def run_smoke_test() -> int:
     settings = get_settings()
+    api_keys = settings.get_gemini_api_keys()
 
-    if settings.gemini_api_key is None:
+    if not api_keys:
         print(
             "Error: GEMINI_API_KEY is not set. Add it to veriops/.env first.",
             file=sys.stderr,
@@ -39,8 +40,8 @@ async def run_smoke_test() -> int:
     cache = SQLiteResponseCache(settings.cache_db_path)
 
     try:
-        gemini = GeminiAdapter(
-            api_key=settings.gemini_api_key.get_secret_value(),
+        gemini = RotatingGeminiClient(
+            api_keys=api_keys,
             default_model=settings.fast_model,
         )
         retrying = RetryingLLMClient(

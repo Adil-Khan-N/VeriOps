@@ -2,30 +2,34 @@
 
 **Evidence-First Engineering & Operations Copilot**
 
-VeriOps is a production-minded AI engineering system designed to answer technical questions over codebases, runbooks, and incident logs with verifiable `[1]` citations, safe tool execution, rigorous offline evaluations, and smart local/cloud model routing.
+VeriOps is a production-minded AI engineering system designed to answer technical questions over codebases, runbooks, and incident logs with verifiable `[1]` citations, strict `"I don't know"` abstention, safe tool execution, rigorous offline evaluations, and smart local/cloud model routing.
 
-> **Current Status:** **Milestone 0 Complete** (Provider-agnostic async LLM backbone, resilience, adapters, and SQLite response caching). See [`../README.md`](../README.md) for the full roadmap through Milestones 1–5.
+> **Current Status:** **Milestone 1 Vertical Slice Built** (Ingestion, Vector Search, Grounded RAG Q&A, 25-case Golden Dataset & Eval Harness). See [`../README.md`](../README.md) for the full roadmap through Milestones 2–5.
 
 ---
 
-## Implemented Architecture (Milestone 0)
+## Implemented Architecture (Milestones 0 & 1)
 
 ```text
-Application / Evals
-  └─▶ CachedLLMClient (SQLiteResponseCache, schema-aware SHA-256 keys)
-        └─▶ RetryingLLMClient (asyncio.Semaphore + timeout + full-jitter backoff)
-              ├─▶ GeminiAdapter (google-genai async SDK + Pydantic structured outputs)
-              └─▶ OpenAICompatibleAdapter (httpx.AsyncClient for Ollama / OpenAI / vLLM)
+Knowledge Base (sample_kb/ or any repo)
+  └─▶ load_directory() -> chunk_documents() -> Embedder (Gemini / SentenceTransformer)
+        └─▶ VectorStore (NumpyVectorStore / FAISSVectorStore)
+
+User Query
+  └─▶ RAGPipeline.ask()
+        ├─▶ Embed query -> VectorStore.search(top_k)
+        ├─▶ Pre-LLM Score Gate (score < min_score => abstain at $0)
+        ├─▶ CachedLLMClient -> RetryingLLMClient -> GeminiAdapter / OpenAICompatibleAdapter
+        └─▶ verify_and_map_citations() -> RAGResponse (grounded [1] citations or safe abstention)
 ```
 
 ### Key Features Implemented
-- **Typed Fail-Fast Configuration** ([`src/veriops/config.py`](src/veriops/config.py)): `pydantic-settings` with `VERIOPS_` env prefix, numeric bounds, and `SecretStr` masking for API keys.
-- **Vendor-Independent Contract** ([`src/veriops/adapters/base.py`](src/veriops/adapters/base.py)): `@runtime_checkable` `LLMClient` Protocol, normalized `LLMRequest` / `LLMResponse` / `TokenUsage`, separated `system_instruction`, and retryable vs. fatal `LLMError` hierarchy.
-- **Async Resilience** ([`src/veriops/adapters/retry.py`](src/veriops/adapters/retry.py)): `RetryPolicy`, `call_with_retry`, and `RetryingLLMClient` decorator with per-attempt `asyncio.wait_for` timeouts, `asyncio.Semaphore` concurrency bounds (released before sleeping), and full-jitter exponential backoff.
-- **Concrete Adapters:**
-  - [`src/veriops/adapters/gemini.py`](src/veriops/adapters/gemini.py) — Google Gemini API (`generate` + `count_tokens`, role normalization, structured output validation).
-  - [`src/veriops/adapters/openai_compat.py`](src/veriops/adapters/openai_compat.py) — Any `/v1/chat/completions` endpoint (local CPU Ollama, OpenAI, vLLM) via `httpx.AsyncClient`.
-- **Deterministic SQLite Response Cache** ([`src/veriops/observability/cache.py`](src/veriops/observability/cache.py)): SHA-256 cache keys hashing provider, model, prompts, sampling params, and `response_schema.model_json_schema()`, with automatic Pydantic re-hydration on cache hits.
+- **Typed Fail-Fast Configuration** ([`src/veriops/config.py`](src/veriops/config.py)): `pydantic-settings` with `VERIOPS_` env prefix, numeric bounds, and `SecretStr` masking.
+- **Vendor-Independent LLM Layer** ([`src/veriops/adapters/`](src/veriops/adapters)): `LLMClient` Protocol, `GeminiAdapter`, `OpenAICompatibleAdapter` (Ollama/OpenAI/vLLM), `RetryingLLMClient` (timeouts + `asyncio.Semaphore` + full-jitter backoff), and `CachedLLMClient` (schema-aware SHA-256 SQLite cache).
+- **Document Ingestion & Chunking** ([`src/veriops/ingestion/`](src/veriops/ingestion)): Deterministic POSIX `doc_id`s, SHA-256 `content_hash`, line-ending normalization, and overlapping fixed-size chunker (`chunk_id = doc_id::chunk_idx`).
+- **Retrieval Layer** ([`src/veriops/retrieval/`](src/veriops/retrieval)): `Embedder` Protocol (`GeminiEmbedder`, lazy `SentenceTransformerEmbedder`) and `VectorStore` Protocol (`NumpyVectorStore` + lazy `FAISSVectorStore`) with `.npy`/`chunks.jsonl` disk persistence.
+- **Evidence-First RAG Workflow** ([`src/veriops/workflows/rag_qa.py`](src/veriops/workflows/rag_qa.py)): Pre-LLM score threshold abstention, structured JSON citations (`RAGAnswerSchema`), and programmatic verification of both `cited_indices` and inline `[k]` tags.
+- **Evaluation Harness** ([`evals/run_evals.py`](evals/run_evals.py), [`evals/golden_v1.jsonl`](evals/golden_v1.jsonl)): 25 curated cases (`factual`, `error_code`, `code_lookup`, `unanswerable`), fingerprinted eval index reuse, `Recall@K`, `MRR`, keyword hit rate, abstention metrics, and citation validity.
 
 ---
 
@@ -35,23 +39,25 @@ Application / Evals
 veriops/
 ├── src/veriops/
 │   ├── config.py                  # Typed Settings (pydantic-settings)
-│   ├── adapters/
-│   │   ├── base.py                # LLMClient Protocol, schemas, error taxonomy
-│   │   ├── retry.py               # RetryPolicy, call_with_retry, RetryingLLMClient
-│   │   ├── gemini.py              # Google Gemini adapter
-│   │   └── openai_compat.py       # OpenAI-compatible / Ollama adapter
-│   └── observability/
-│       └── cache.py               # SQLiteResponseCache + CachedLLMClient
+│   ├── adapters/                  # LLMClient Protocol, Retry, Gemini, OpenAI-compat
+│   ├── ingestion/                 # Document/Chunk models, directory loader, chunker
+│   ├── retrieval/                 # Embedder & VectorStore Protocols (NumPy / FAISS)
+│   ├── workflows/                 # Grounded RAGPipeline + citation verifier
+│   └── observability/             # SQLiteResponseCache + CachedLLMClient
+├── sample_kb/                     # Realistic engineering KB (runbooks, auth, incident, code)
+├── evals/
+│   ├── golden_v1.jsonl            # 25-case ground-truth evaluation dataset
+│   └── run_evals.py               # Offline/live evaluation runner & Markdown reporter
 ├── scripts/
-│   └── smoke_gemini.py            # Live Gemini API + retry + SQLite cache smoke test
-├── tests/                         # Deterministic unit & mock-transport tests
+│   ├── smoke_gemini.py            # Milestone 0 live Gemini + retry + cache smoke check
+│   └── ask_rag.py                 # Interactive Milestone 1 RAG CLI against sample_kb/
+├── tests/                         # Deterministic unit & mock tests
 ├── docs/
 │   ├── DECISIONS.md               # Architecture Decision Records (ADRs)
 │   ├── Learn.md                   # Study & concept notes
-│   ├── RESULTS.md                 # Eval scoreboard (starts in Milestone 1)
+│   ├── RESULTS.md                 # Experiment scoreboard (v1+)
 │   ├── ERROR_ANALYSIS.md          # Trace error coding log (Milestone 3)
 │   └── THREAT_MODEL.md            # OWASP LLM Top 10 threat model (Milestone 4)
-├── evals/                         # Golden dataset & eval runner (Milestone 1)
 └── pyproject.toml
 ```
 
@@ -72,14 +78,17 @@ Copy-Item .env.example .env
 ```
 
 ### 3. Run Tests & Linter (No API Key Required)
-All unit tests run offline using `FakeGenAIClient`, `httpx.MockTransport`, and temporary SQLite databases (`tmp_path`):
 ```powershell
 uv run pytest
 uv run ruff check .
 ```
 
-### 4. Run Live Gemini Smoke Test (Optional, Uses `.env` Key)
-Tests `GeminiAdapter` $\to$ `RetryingLLMClient` $\to$ `CachedLLMClient` end-to-end against the real Gemini API (structured JSON output + cache miss followed by a `0 ms` SQLite cache hit):
+### 4. Test Live With Gemini API
+Run the interactive RAG Q&A CLI against `sample_kb/`:
 ```powershell
-uv run python scripts/smoke_gemini.py
+uv run python scripts/ask_rag.py
+```
+Or run the full 25-case `v1` baseline evaluation (writes `docs/RESULTS.md`):
+```powershell
+uv run python evals/run_evals.py
 ```

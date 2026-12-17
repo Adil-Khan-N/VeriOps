@@ -1,19 +1,19 @@
+import sys
 from types import SimpleNamespace
 
 import numpy as np
-import sys
 import pytest
 
+from veriops.adapters.base import LLMClient, TokenUsage
 from veriops.ingestion.chunker import Chunk
-from veriops.adapters.base import TokenUsage, LLMClient
 from veriops.retrieval.embeddings import Embedder
 from veriops.retrieval.vector_store import FAISSVectorStore
 from veriops.workflows.rag_qa import (
-    Citation,
     RAGAnswerSchema,
     RAGPipeline,
     verify_and_map_citations,
 )
+
 
 class FakeFAISSIndex:
     """

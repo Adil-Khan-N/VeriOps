@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import os
+import time
+from collections.abc import Callable, Sequence
 from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
+
+from veriops.adapters.key_pool import APIKeyPool, NoActiveAPIKeysError
 
 
 def l2_normalize(vectors: np.ndarray) -> np.ndarray:
@@ -80,23 +84,37 @@ class GeminiEmbedder:
         model_name: str = "gemini-embedding-001",
         dimension: int = 768,
         api_key: str | None = None,
+        api_keys: Sequence[str] | None = None,
         client: Any | None = None,
+        cooldown_s: float = 61.0,
+        max_cooldown_cycles: int = 2,
+        sleep: Callable[[float], None] = time.sleep,
     ):
         if dimension <= 0:
             raise ValueError("Dimension should be greater than 0")
 
         self.model_name = model_name
         self._dimension = dimension
+        self._max_cooldown_cycles = max_cooldown_cycles
+        self._sleep = sleep
 
         if client is not None:
-            self._client = client
+            self._clients = [client]
+            self._pool = APIKeyPool(["injected"], cooldown_s=cooldown_s)
         else:
             from google import genai
 
-            resolved_key = api_key or os.environ.get("GEMINI_API_KEY")
-            if not resolved_key:
-                raise ValueError("GEMINI_API_KEY must be set or passed via api_key")
-            self._client = genai.Client(api_key=resolved_key)
+            raw_keys = list(api_keys or [])
+            if not raw_keys:
+                raw_env = api_key or os.environ.get("GEMINI_API_KEY", "")
+                raw_keys = [k.strip() for k in raw_env.split(",") if k.strip()]
+
+            if not raw_keys:
+                raise ValueError(
+                    "GEMINI_API_KEY must be set or passed via api_key/api_keys"
+                )
+            self._pool = APIKeyPool(raw_keys, cooldown_s=cooldown_s)
+            self._clients = [genai.Client(api_key=key) for key in raw_keys]
 
     @property
     def dimension(self) -> int:
@@ -106,14 +124,45 @@ class GeminiEmbedder:
         if not contents:
             return np.empty((0, self.dimension), dtype=np.float32)
 
-        response = self._client.models.embed_content(
-            model=self.model_name,
-            contents=contents,
-            config={
-                "task_type": task_type,
-                "output_dimensionality": self.dimension,
-            },
-        )
+        from google.genai.errors import APIError
+
+        max_attempts = len(self._clients) * (1 + self._max_cooldown_cycles)
+        last_error: APIError | None = None
+        response = None
+
+        for _ in range(max_attempts):
+            try:
+                idx, _ = self._pool.acquire_sync(sleep=self._sleep)
+            except NoActiveAPIKeysError as exc:
+                if last_error is not None:
+                    raise last_error from exc
+                raise
+
+            try:
+                response = self._clients[idx].models.embed_content(
+                    model=self.model_name,
+                    contents=contents,
+                    config={
+                        "task_type": task_type,
+                        "output_dimensionality": self.dimension,
+                    },
+                )
+                break
+            except APIError as exc:
+                if exc.code == 429:
+                    last_error = exc
+                    self._pool.mark_rate_limited(idx)
+                    continue
+                if exc.code in (401, 403):
+                    last_error = exc
+                    if self._pool.mark_disabled(idx) == 0:
+                        raise
+                    continue
+                raise
+
+        if response is None:
+            assert last_error is not None
+            raise last_error
 
         raw = np.array(
             [item.values for item in response.embeddings],
