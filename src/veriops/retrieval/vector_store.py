@@ -34,6 +34,9 @@ class VectorStore(Protocol):
     def save(self, directory: Path) -> None:
         ...
 
+    def delete_by_doc_ids(self, doc_ids:set[str] | list[str])->int:
+        ...
+
     @classmethod
     def load(cls, directory: Path) -> VectorStore:
         ...
@@ -141,6 +144,29 @@ class NumpyVectorStore:
         with (directory / "meta.json").open("w", encoding="utf-8") as f:
             json.dump(meta, f)
 
+    def delete_by_doc_ids(self, doc_ids: set[str] | list[str]) -> int:
+        target_ids = set(doc_ids)
+
+        if not target_ids or self.size == 0:
+            return 0
+
+        keep_mask = np.array([c.doc_id not in target_ids for c in self._chunks], dtype = bool)
+
+        if keep_mask.all():
+            return 0
+
+        removed = int((~keep_mask).sum())
+        self._vectors = np.ascontiguousarray(
+            self._vectors[keep_mask], dtype = np.float32
+        ) if keep_mask.any() else np.empty(
+            (0, self.dimension), dtype=np.float32
+        )
+
+        self._chunks = [
+            c for c, keep in zip(self._chunks, keep_mask) if keep
+        ]
+        return removed
+
     @classmethod
     def load(cls, directory: Path) -> NumpyVectorStore:
         with (directory / "meta.json").open("r", encoding="utf-8") as f:
@@ -238,6 +264,50 @@ class FAISSVectorStore:
         }
         with (directory / "meta.json").open("w", encoding="utf-8") as f:
             json.dump(meta, f)
+
+    def delete_by_doc_ids(self, doc_ids: set[str] | list[str]) -> int:
+        target_ids = set(doc_ids)
+
+        if not target_ids or self.size == 0:
+            return 0
+
+        keep_mask = np.array(
+            [c.doc_id not in target_ids for c in self._chunks],
+            dtype=bool
+        )
+
+        if keep_mask.all():
+            return 0
+
+        # Count chunks to be removed.
+        removed = int((~keep_mask).sum())
+
+        # Create a fresh empty FAISS index.
+        new_index = self._faiss.IndexFlatIP(self.dimension)
+
+        if keep_mask.any():
+            kept_vectors = [
+                self._index.reconstruct(i)
+                for i, keep in enumerate(keep_mask)
+                if keep
+            ]
+
+            kept_vectors = np.ascontiguousarray(
+                np.vstack(kept_vectors),
+                dtype=np.float32
+            )
+
+            new_index.add(kept_vectors)
+
+            # Filter corresponding chunks.
+        new_chunks = [
+            c for c, keep in zip(self._chunks, keep_mask) if keep
+        ]
+
+        self._index = new_index
+        self._chunks = new_chunks
+
+        return removed
 
     @classmethod
     def load(cls, directory: Path) -> FAISSVectorStore:

@@ -238,3 +238,116 @@ def test_save_load_preserves_chunks_and_scores(tmp_path):
         r.chunk.chunk_id for r in original_results
     ]
     assert [r.rank for r in loaded_results] == [1, 2, 3]
+
+# --------------------------------------------------
+# 8. Test delete_by_doc_ids()
+# --------------------------------------------------
+
+def make_two_doc_store() -> NumpyVectorStore:
+    """Create a store with 2 documents, each containing 2 chunks."""
+    embedder = FakeEmbedder()
+
+    chunks = [
+        Chunk(
+            chunk_id="c1",
+            doc_id="d1",
+            chunk_index=0,
+            text="best",
+            start_char=0,
+            end_char=4,
+        ),
+        Chunk(
+            chunk_id="c2",
+            doc_id="d1",
+            chunk_index=1,
+            text="middle",
+            start_char=0,
+            end_char=6,
+        ),
+        Chunk(
+            chunk_id="c3",
+            doc_id="d2",
+            chunk_index=0,
+            text="lowest",
+            start_char=0,
+            end_char=6,
+        ),
+        Chunk(
+            chunk_id="c4",
+            doc_id="d2",
+            chunk_index=1,
+            text="best",
+            start_char=0,
+            end_char=4,
+        ),
+    ]
+
+    embeddings = embedder.embed_texts([c.text for c in chunks])
+
+    store = NumpyVectorStore(dimension=3)
+    store.add(chunks, embeddings)
+
+    return store
+
+
+def test_delete_one_doc_out_of_two():
+    store = make_two_doc_store()
+
+    assert store.size == 4
+
+    removed = store.delete_by_doc_ids({"d1"})
+
+    # Two chunks belonging to d1 should be deleted.
+    assert removed == 2
+
+    # Only d2 chunks should remain.
+    assert store.size == 2
+    assert [c.doc_id for c in store._chunks] == ["d2", "d2"]
+    assert [c.chunk_id for c in store._chunks] == ["c3", "c4"]
+
+    # Embeddings must remain aligned with the retained chunks.
+    expected_embeddings = np.array(
+        [
+            [0.0, 1.0, 0.0],  # lowest
+            [1.0, 0.0, 0.0],  # best
+        ],
+        dtype=np.float32,
+    )
+
+    assert store._vectors == pytest.approx(expected_embeddings)
+
+
+def test_delete_nonexistent_doc():
+    store = make_two_doc_store()
+
+    original_chunks = list(store._chunks)
+    original_vectors = store._vectors.copy()
+
+    removed = store.delete_by_doc_ids({"d999"})
+
+    # Nothing should be deleted.
+    assert removed == 0
+
+    # Store should remain unchanged.
+    assert store.size == 4
+    assert store._chunks == original_chunks
+    assert store._vectors == pytest.approx(original_vectors)
+
+
+def test_delete_all_docs():
+    store = make_two_doc_store()
+
+    assert store.size == 4
+
+    removed = store.delete_by_doc_ids({"d1", "d2"})
+
+    # All four chunks should be deleted.
+    assert removed == 4
+
+    # Store should now be completely empty.
+    assert store.size == 0
+    assert store._chunks == []
+
+    # Empty vector matrix should retain its 2D shape.
+    assert store._vectors.shape == (0, store.dimension)
+    assert store._vectors.dtype == np.float32

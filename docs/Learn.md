@@ -200,3 +200,13 @@ Caller / Workflow
 - **Step 1.4 (`evals/run_evals.py` & `golden_v1.jsonl`):**
   1. **Why deduplicate `retrieved_doc_ids` in `Recall@K` and `MRR`?** If top-3 chunks are `[doc_A, doc_A, doc_B]`, `doc_A` should only count once for recall and shouldn't push `doc_B` from rank 2 to rank 3 in MRR.
   2. **Why track Abstention Accuracy vs. False Abstention Rate separately?** A broken bot that always says `"I don't know"` gets 100% on unanswerable queries while failing 100% of real user questions—splitting them catches both over-confidence and over-refusal.
+
+
+---
+
+### Step 2.1 — Incremental SHA-256 Sync (`ingestion/sync.py`)
+- **Purge-First Ghost-Chunk Prevention:** Always call `vector_store.delete_by_doc_ids(deleted_ids | modified_ids)` *before* inserting new chunks so shrinking files never leave stale trailing chunks (`chunk_2`, `chunk_3`) behind.
+- **Q&A Recap:**
+  1. **Why inject `chunker` as an optional callable into `IncrementalSyncer.__init__`?** So Step 2.2's heading-aware contextual chunker plugs into the exact same syncer with zero changes to `sync.py` (and unit tests can inject deterministic splitters like `"|"` to control exact chunk counts).
+  2. **Why delete old registry rows before embedding and upsert only *after* `vector_store.add(...)` succeeds?** Crash safety / idempotency: if embedding fails mid-run, keeping the new hash (or old hash of a now-purged doc) would trick the next sync into skipping the un-indexed file forever. Deleting the old row before embedding ensures the next sync treats it as new and retries cleanly.
+- **Python Gotcha Caught in PR:** Always write `if not target_ids:` (truthiness) to check an empty `set`, never `target_ids is []` (identity check against a `list` literal—always `False`!).

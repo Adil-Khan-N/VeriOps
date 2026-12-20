@@ -84,3 +84,18 @@ This log records *why* key engineering and AI/ML design choices were made so fut
 ## ADR-009: Fingerprinted Eval Index & Separate Retrieval/Generation Metrics
 - **Context:** Re-embedding `sample_kb/` on every eval tweak wastes quota/time, and a single "accuracy" score hides whether failures are retrieval misses or generation/abstention bugs.
 - **Decision:** Persist the `v1` eval index keyed by a SHA-256 fingerprint of `(doc_ids, content_hashes, chunk_size, overlap, embedding_model, dimension)` (`evals/run_evals.py`), and track `Recall@K`, `MRR`, `Keyword Hit Rate`, `Abstention Accuracy`, `False Abstention Rate`, and `Citation Validity` separately against `evals/golden_v1.jsonl`.
+
+
+---
+
+## ADR-010: Multi-Key Gemini Rotation Pool & Transport Error Normalization
+- **Context:** Free-tier Gemini API keys hit per-minute RPM limits (`429`), one project key returned `403 PERMISSION_DENIED` (free tier unavailable), and `google-genai` surfaces transient network drops as raw `httpx2.ConnectError` rather than `APIError`.
+- **Decision:** Introduce `APIKeyPool` + `RotatingGeminiClient` (`src/veriops/adapters/key_pool.py`) fed by comma-separated `GEMINI_API_KEY` parsing in `Settings.get_gemini_api_keys()`, share the pool with `GeminiEmbedder`, and map `httpx`/`httpx2` `TimeoutException` and `RequestError`/`OSError` inside `GeminiAdapter`.
+- **Consequence:** Requests spread round-robin across healthy keys (`0 ms` failover on `429`), denied `401`/`403` keys are permanently skipped for the run, cooldown sleep triggers only when all active keys are throttled, and transient TLS/socket drops are retried cleanly by `RetryingLLMClient`.
+
+---
+
+## ADR-011: Incremental SHA-256 Sync with Purge-First & Crash-Safe Registry Ordering
+- **Context:** Rebuilding and re-embedding the entire vector store when one file changes does not scale and wastes API quota. Updating only modified chunks without deleting first also leaves stale "ghost chunks" when a file shrinks.
+- **Decision:** Track `(doc_id, content_hash, chunk_count, updated_at)` in `SQLiteDocumentRegistry` (`src/veriops/ingestion/sync.py`), add `delete_by_doc_ids(...)` to the `VectorStore` Protocol (`NumpyVectorStore` & `FAISSVectorStore`), and inject `chunker` as a callable into `IncrementalSyncer`.
+- **Key Ordering Invariant:** Purge deleted/modified chunks from `VectorStore` **and** delete their old registry rows *before* embedding, then upsert new registry rows **only after** `vector_store.add(...)` succeeds. If embedding crashes mid-run, the next sync retries the document instead of falsely treating it as unchanged.
