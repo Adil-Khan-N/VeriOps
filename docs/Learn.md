@@ -215,3 +215,41 @@ Caller / Workflow
 ## Step 2.2 — Contextual Chunking, BM25 & Reciprocal Rank Fusion (v2)
 
 - Concept 1: Fixing "Orphan Chunks" With Contextual Headers
+
+- **Why contextual headers?** Prevents "orphan chunks" that lose their file name or Markdown section heading when split across boundaries. We keep `chunk_document` untouched so `v1` stays reproducible and add `contextual_chunk_document` alongside it.
+- **Code-aware BM25 (`src/veriops/retrieval/bm25.py`):** Tokenize with `re.findall(r"[a-z0-9_]+", text.lower())` so punctuation drops cleanly while identifiers like `err_redis_pool_exhausted` remain intact.
+- **Q&A Recap:**
+  1. **Why RRF (`1 / (60 + rank)`) over `cosine_score + bm25_score`?** Cosine similarity lives in `[-1, 1]` while BM25 is unbounded (`0..25+`). RRF fuses scale-free rank positions and strongly promotes chunks ranked highly by *both* retrievers.
+  2. **Why do RRF scores break `min_score=0.20`?** Even a #1 hit in both retrievers scores only `1/61 + 1/61 ≈ 0.0328 < 0.20`, so every query would abstain. Always decouple ranking (RRF) from abstention gating (raw dense cosine score or reranker `[0, 1]` relevance score).
+
+---
+
+### Step 2.3 — Two-Stage Reranker (`src/veriops/retrieval/reranker.py`)
+- **Stage 1 (Recall) $\to$ Stage 2 (Precision):** `HybridRetriever` pulls top 15–20 candidates cheaply; the `Reranker` scores `(query, chunk)` pairs together and returns the crisp top 4–5.
+- **Q&A Recap:**
+  1. **Why rerank only top 15–20 candidates instead of the whole database?** Reranking is $O(N)$ full pair scoring (far slower/more expensive than vector dot products or inverted-index BM25 lookups). Running it only on Stage-1 candidates keeps latency and token spend low while capturing high recall.
+  2. **Why wrap `CrossEncoder.predict(...)` in `await asyncio.to_thread(...)`?** `predict()` is synchronous CPU-bound inference; calling it directly inside an `async def` blocks the entire event loop and stalls all concurrent requests.
+- **Windows-safe design:** `CrossEncoderReranker` lazy-imports `sentence_transformers` (for Linux/Docker/Colab), while `LLMReranker` runs natively on Windows via `LLMClient` with calibrated `[0, 1]` scores. Always catch `LLMError` (not blind `Exception`) on fallback!
+
+---
+
+### Step 2.4 — Structured Tracing & Cost Telemetry (`src/veriops/observability/`)
+- **Files:** `cost.py` (`ModelPricing`, `estimate_cost_usd`, `cost_per_1k_queries`) and `tracing.py` (`SpanEvent`, `JSONLTraceRecorder`, `load_spans`).
+- **Q&A Recap:**
+  1. **Why record spans in `finally:` and re-raise exceptions?** Recording in `finally:` guarantees crashes are captured in `traces.jsonl` instead of hidden; re-raising keeps tracing invisible to control flow so retries/error handlers still trigger.
+  2. **Why track `cached_tokens` separately?** Providers discount prefix-cached input tokens; billing them at full input rate overestimates spend and hides caching savings.
+- **Entering Milestone 3 (Error Analysis):** Start with Open Coding (reading each failing case) $\to$ Axial Coding (grouping failure categories) $\to$ fixing the highest-impact root cause before adding autonomy/tools in Milestone 4.
+
+
+---
+
+### Milestone 3 Complete Notes (`3.1`–`3.3`)
+
+- **Step 3.1 (`evals/analyze_results.py`, `docs/ERROR_ANALYSIS.md`):** Multi-label open/axial coding over `v1_results.json` + optional `traces.jsonl` quantified exact waste (`6,010` tokens on `g21`–`g25`), separated LLM fallback errors (`g07`, `g11`) from retrieval, and flagged `g14` as brittle substring matching.
+- **Step 3.2 (`evals/judge.py`):** Binary `faithful` / `answers_query` verdicts avoid noisy 1–5 rating drift. Always validate judges with human labels via agreement + **Cohen's kappa** (chance-adjusted agreement).
+- **Step 3.3 (`src/veriops/security/verifier.py`):**
+  1. **Why verify extracted atomic claims instead of asking *"is this whole paragraph truthful?"* in one shot?**
+     - In a paragraph with 4 true claims and 1 subtle hallucination (e.g., `128` instead of `64`), holistic judgment tends to get anchored by the 4 true facts and wave the answer through. Breaking the answer into **atomic claims** forces independent pass/fail verification on *every single fact* and tells you *exactly which claim failed*.
+  2. **Why optimize *balanced accuracy* instead of plain accuracy on 20 answerable vs. 5 unanswerable queries?**
+     - With 80%/20% class imbalance, a lazy threshold that lets *everything* through still scores `80%` plain accuracy while catching `0%` of unanswerable queries! **Balanced accuracy** `(TPR + TNR) / 2` gives equal weight (`50%` each) to answering valid queries *and* rejecting unanswerable ones.
+- **Habit check:** Always pass `system_instruction=...` on `LLMRequest` (per `ADR-002`) instead of embedding `role="system"` inside `messages`.

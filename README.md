@@ -2,93 +2,58 @@
 
 **Evidence-First Engineering & Operations Copilot**
 
-VeriOps is a production-minded AI engineering system designed to answer technical questions over codebases, runbooks, and incident logs with verifiable `[1]` citations, strict `"I don't know"` abstention, safe tool execution, rigorous offline evaluations, and smart local/cloud model routing.
+VeriOps is a production-minded AI engineering system designed to answer technical questions over codebases, runbooks, and incident logs with verifiable `[1]` citations, claim-level verification, safe tool execution, rigorous offline evaluations, and smart local/cloud model routing.
 
-> **Current Status:** **Milestone 1 Vertical Slice Built** (Ingestion, Vector Search, Grounded RAG Q&A, 25-case Golden Dataset & Eval Harness). See [`../README.md`](../README.md) for the full roadmap through Milestones 2–5.
+> **Current Status:** **Milestones 0, 1, 2 & 3 Complete — Entering Milestone 4 (Workflows, `FastMCP` Code Tools, Docker Sandbox & OWASP Security).** See [`../README.md`](../README.md) for the full roadmap.
 
 ---
 
-## Implemented Architecture (Milestones 0 & 1)
+## Implemented Architecture (Milestones 0–3)
 
 ```text
 Knowledge Base (sample_kb/ or any repo)
-  └─▶ load_directory() -> chunk_documents() -> Embedder (Gemini / SentenceTransformer)
-        └─▶ VectorStore (NumpyVectorStore / FAISSVectorStore)
+  └─▶ load_directory() -> IncrementalSyncer (SQLiteDocumentRegistry, SHA-256 purge-first)
+        └─▶ contextual_chunk_document() -> Embedder (Gemini / SentenceTransformer)
+              ├─▶ VectorStore (NumpyVectorStore / FAISSVectorStore)
+              └─▶ BM25Index (code-aware tokenizer)
 
 User Query
+  └─▶ TwoStageRetriever
+        ├─▶ Stage 1: HybridRetriever (Dense + BM25 -> Reciprocal Rank Fusion + doc_type filter)
+        └─▶ Stage 2: Reranker (LLMReranker [0, 1] / lazy CrossEncoderReranker)
   └─▶ RAGPipeline.ask()
-        ├─▶ Embed query -> VectorStore.search(top_k)
-        ├─▶ Pre-LLM Score Gate (score < min_score => abstain at $0)
-        ├─▶ CachedLLMClient -> RetryingLLMClient -> GeminiAdapter / OpenAICompatibleAdapter
-        └─▶ verify_and_map_citations() -> RAGResponse (grounded [1] citations or safe abstention)
+        ├─▶ Pre-LLM Score Gate (threshold calibrated via calibrate_abstention_threshold)
+        ├─▶ CachedLLMClient -> RetryingLLMClient -> RotatingGeminiClient / OpenAICompatibleAdapter
+        ├─▶ verify_and_map_citations() -> RAGResponse (grounded [1] citations or safe abstention)
+        └─▶ Optional Post-Check: ChainOfVerification (atomic claim extraction -> evidence check)
+
+Evaluation & Observability
+  ├─▶ JSONLTraceRecorder (SpanEvent JSONL spans) + estimate_cost_usd() (cached-token aware)
+  ├─▶ evals/run_evals.py + evals/golden_v1.jsonl (25-case benchmark -> docs/RESULTS.md)
+  ├─▶ evals/analyze_results.py (multi-label open/axial coding -> docs/ERROR_ANALYSIS.md)
+  └─▶ evals/judge.py (calibrated binary LLM-as-a-Judge + Cohen's kappa)
 ```
 
-### Key Features Implemented
-- **Typed Fail-Fast Configuration** ([`src/veriops/config.py`](src/veriops/config.py)): `pydantic-settings` with `VERIOPS_` env prefix, numeric bounds, and `SecretStr` masking.
-- **Vendor-Independent LLM Layer** ([`src/veriops/adapters/`](src/veriops/adapters)): `LLMClient` Protocol, `GeminiAdapter`, `OpenAICompatibleAdapter` (Ollama/OpenAI/vLLM), `RetryingLLMClient` (timeouts + `asyncio.Semaphore` + full-jitter backoff), and `CachedLLMClient` (schema-aware SHA-256 SQLite cache).
-- **Document Ingestion & Chunking** ([`src/veriops/ingestion/`](src/veriops/ingestion)): Deterministic POSIX `doc_id`s, SHA-256 `content_hash`, line-ending normalization, and overlapping fixed-size chunker (`chunk_id = doc_id::chunk_idx`).
-- **Retrieval Layer** ([`src/veriops/retrieval/`](src/veriops/retrieval)): `Embedder` Protocol (`GeminiEmbedder`, lazy `SentenceTransformerEmbedder`) and `VectorStore` Protocol (`NumpyVectorStore` + lazy `FAISSVectorStore`) with `.npy`/`chunks.jsonl` disk persistence.
-- **Evidence-First RAG Workflow** ([`src/veriops/workflows/rag_qa.py`](src/veriops/workflows/rag_qa.py)): Pre-LLM score threshold abstention, structured JSON citations (`RAGAnswerSchema`), and programmatic verification of both `cited_indices` and inline `[k]` tags.
-- **Evaluation Harness** ([`evals/run_evals.py`](evals/run_evals.py), [`evals/golden_v1.jsonl`](evals/golden_v1.jsonl)): 25 curated cases (`factual`, `error_code`, `code_lookup`, `unanswerable`), fingerprinted eval index reuse, `Recall@K`, `MRR`, keyword hit rate, abstention metrics, and citation validity.
+### Key Modules Implemented
+- **Config & LLM Backbone (Milestone 0):** [`config.py`](src/veriops/config.py), [`adapters/base.py`](src/veriops/adapters/base.py), [`adapters/retry.py`](src/veriops/adapters/retry.py), [`adapters/key_pool.py`](src/veriops/adapters/key_pool.py), [`adapters/gemini.py`](src/veriops/adapters/gemini.py), [`adapters/openai_compat.py`](src/veriops/adapters/openai_compat.py), [`observability/cache.py`](src/veriops/observability/cache.py)
+- **Vertical Slice RAG & Baseline Eval (Milestone 1):** [`ingestion/`](src/veriops/ingestion), [`retrieval/embeddings.py`](src/veriops/retrieval/embeddings.py), [`retrieval/vector_store.py`](src/veriops/retrieval/vector_store.py), [`workflows/rag_qa.py`](src/veriops/workflows/rag_qa.py), [`sample_kb/`](sample_kb), [`evals/golden_v1.jsonl`](evals/golden_v1.jsonl), [`evals/run_evals.py`](evals/run_evals.py)
+- **Hybrid RAG, Reranking & Tracing (Milestone 2):** [`ingestion/sync.py`](src/veriops/ingestion/sync.py), contextual chunker in [`ingestion/chunker.py`](src/veriops/ingestion/chunker.py), [`retrieval/bm25.py`](src/veriops/retrieval/bm25.py), [`retrieval/hybrid.py`](src/veriops/retrieval/hybrid.py), [`retrieval/reranker.py`](src/veriops/retrieval/reranker.py), [`observability/tracing.py`](src/veriops/observability/tracing.py), [`observability/cost.py`](src/veriops/observability/cost.py)
+- **Error Analysis, Judge & Verification (Milestone 3):** [`evals/analyze_results.py`](evals/analyze_results.py), [`evals/judge.py`](evals/judge.py), [`security/verifier.py`](src/veriops/security/verifier.py)
 
 ---
 
-## Project Structure
+## Setup & Common Commands
 
-```text
-veriops/
-├── src/veriops/
-│   ├── config.py                  # Typed Settings (pydantic-settings)
-│   ├── adapters/                  # LLMClient Protocol, Retry, Gemini, OpenAI-compat
-│   ├── ingestion/                 # Document/Chunk models, directory loader, chunker
-│   ├── retrieval/                 # Embedder & VectorStore Protocols (NumPy / FAISS)
-│   ├── workflows/                 # Grounded RAGPipeline + citation verifier
-│   └── observability/             # SQLiteResponseCache + CachedLLMClient
-├── sample_kb/                     # Realistic engineering KB (runbooks, auth, incident, code)
-├── evals/
-│   ├── golden_v1.jsonl            # 25-case ground-truth evaluation dataset
-│   └── run_evals.py               # Offline/live evaluation runner & Markdown reporter
-├── scripts/
-│   ├── smoke_gemini.py            # Milestone 0 live Gemini + retry + cache smoke check
-│   └── ask_rag.py                 # Interactive Milestone 1 RAG CLI against sample_kb/
-├── tests/                         # Deterministic unit & mock tests
-├── docs/
-│   ├── DECISIONS.md               # Architecture Decision Records (ADRs)
-│   ├── Learn.md                   # Study & concept notes
-│   ├── RESULTS.md                 # Experiment scoreboard (v1+)
-│   ├── ERROR_ANALYSIS.md          # Trace error coding log (Milestone 3)
-│   └── THREAT_MODEL.md            # OWASP LLM Top 10 threat model (Milestone 4)
-└── pyproject.toml
-```
-
----
-
-## Setup & Usage
-
-### 1. Install Dependencies (`uv`)
 ```powershell
 cd veriops
-uv sync
-```
+uv sync                                  # Install dependencies
+Copy-Item .env.example .env              # Add Gemini API key(s) (comma-separated supported)
 
-### 2. Configure Environment
-Copy `.env.example` to `.env` and add your Gemini API key (`.env` is gitignored):
-```powershell
-Copy-Item .env.example .env
-```
+uv run pytest                            # Run full offline unit test suite
+uv run ruff check .                      # Lint & import checks
 
-### 3. Run Tests & Linter (No API Key Required)
-```powershell
-uv run pytest
-uv run ruff check .
-```
-
-### 4. Test Live With Gemini API
-Run the interactive RAG Q&A CLI against `sample_kb/`:
-```powershell
-uv run python scripts/ask_rag.py
-```
-Or run the full 25-case `v1` baseline evaluation (writes `docs/RESULTS.md`):
-```powershell
-uv run python evals/run_evals.py
+uv run python scripts/smoke_gemini.py    # Live Gemini + retry + cache smoke check
+uv run python scripts/ask_rag.py         # Interactive RAG Q&A against sample_kb/
+uv run python evals/run_evals.py         # 25-case baseline eval -> docs/RESULTS.md
+uv run python evals/analyze_results.py   # Multi-label axial error analysis report
 ```

@@ -52,3 +52,33 @@ veriops\src\veriops\retrieval\vector_store.py - delete_by_doc_ids
 veriops\tests\test_sync.py
 
     
+
+2.2
+veriops\src\veriops\ingestion\chunker.py - contextual_chunk_document
+veriops\src\veriops\retrieval\bm25.py
+veriops\src\veriops\retrieval\hybrid.py
+veriops\tests\test_hybrid_v2.py
+
+2.3
+veriops\src\veriops\retrieval\reranker.py
+veriops\tests\test_reranker_v3.py
+
+2.4
+veriops\src\veriops\observability\cost.py
+veriops\src\veriops\observability\tracing.py
+veriops\tests\test_observability.py
+
+3.1
+veriops\evals\analyze_results.py
+veriops\tests\test_analyze_results.py
+veriops\docs\ERROR_ANALYSIS.md
+
+
+3.2
+veriops\evals\judge.py
+veriops\tests\test_judge.py
+
+3.3
+veriops\src\veriops\security\__init__.py
+veriops\src\veriops\security\verifier.py
+veriops\tests\test_verifier.py

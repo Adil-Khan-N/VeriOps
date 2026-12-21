@@ -99,3 +99,47 @@ This log records *why* key engineering and AI/ML design choices were made so fut
 - **Context:** Rebuilding and re-embedding the entire vector store when one file changes does not scale and wastes API quota. Updating only modified chunks without deleting first also leaves stale "ghost chunks" when a file shrinks.
 - **Decision:** Track `(doc_id, content_hash, chunk_count, updated_at)` in `SQLiteDocumentRegistry` (`src/veriops/ingestion/sync.py`), add `delete_by_doc_ids(...)` to the `VectorStore` Protocol (`NumpyVectorStore` & `FAISSVectorStore`), and inject `chunker` as a callable into `IncrementalSyncer`.
 - **Key Ordering Invariant:** Purge deleted/modified chunks from `VectorStore` **and** delete their old registry rows *before* embedding, then upsert new registry rows **only after** `vector_store.add(...)` succeeds. If embedding crashes mid-run, the next sync retries the document instead of falsely treating it as unchanged.
+
+
+---
+
+## ADR-012: Contextual Chunking, Code-Aware BM25 & Reciprocal Rank Fusion (`v2`)
+- **Context:** Fixed-size slicing creates "orphan chunks" that lose their file/section heading, and pure dense embeddings can blur exact identifiers (`ERR_REDIS_POOL_EXHAUSTED`, `SQLSTATE_40P01`). Adding raw cosine scores (`[-1, 1]`) directly to unbounded BM25 scores (`0..25+`) lets BM25 dominate retrieval.
+- **Decision:** Keep `v1` fixed chunking intact for reproducibility and add `contextual_chunk_document` (splitting Markdown by heading hierarchy + prepending `[File: ... | Section: ...]`), `BM25Index` with code-aware regex tokenization (`[a-z0-9_]+`), and `HybridRetriever` fusing ranks via Reciprocal Rank Fusion (`weight / (k_rrf + rank)`, `k_rrf=60`) with optional `doc_type` metadata filtering (`src/veriops/retrieval/bm25.py`, `src/veriops/retrieval/hybrid.py`).
+- **Critical Invariant:** Do **not** feed RRF scores (`~0.016–0.033`) into `RAGPipeline`'s cosine `min_score=0.20` gate—decouple ranking (RRF) from abstention gating (raw dense cosine score or reranker `[0, 1]` score).
+
+---
+
+## ADR-013: Async `Reranker` Protocol with Windows-Native `LLMReranker` (`v3`)
+- **Context:** Stage-1 Bi-Encoder + BM25 retrieval optimizes recall, not fine-grained pair relevance. `sentence-transformers` `CrossEncoder` is blocked on Windows by Smart App Control (`sklearn.utils.murmurhash`), while `LLMClient` works natively with zero extra DLLs.
+- **Decision:** Define an async `Reranker` Protocol (`src/veriops/retrieval/reranker.py`) with two implementations: lazy-imported `CrossEncoderReranker` (offloading CPU `predict` via `asyncio.to_thread`) for Linux/Docker/Colab, and `LLMReranker` (structured `RerankScoresSchema` scoring candidates in `[0.0, 1.0]`, falling back to Stage-1 ordering on `LLMError`), orchestrated by `TwoStageRetriever`.
+- **Consequence:** `LLMReranker` scores only Stage-1's top 15–20 candidates, preserves Stage-1 rank on ties, drops invalid indices safely, and outputs calibrated `[0, 1]` relevance scores suitable for abstention gating.
+
+---
+
+## ADR-014: Local JSONL Span Tracing & Cached-Token Cost Telemetry
+- **Context:** Debugging RAG/agent failures (Milestone 3) requires per-query span timings, retrieved chunk IDs, token counts, and error types without forcing an external server onto a CPU-only laptop.
+- **Decision:** Implement `JSONLTraceRecorder` (`src/veriops/observability/tracing.py`) writing OpenTelemetry-style `SpanEvent` JSONL lines via a `@contextmanager` that records in `finally:` and re-raises exceptions, paired with `estimate_cost_usd` (`src/veriops/observability/cost.py`) handling cached-token discounts (with `0.0` defaults for local/unconfigured models).
+- **Consequence:** Zero-infrastructure local tracing ready for Milestone 3 open/axial coding (`docs/ERROR_ANALYSIS.md`) and future export to Langfuse/Arize Phoenix/OpenTelemetry.
+
+
+---
+
+## ADR-015: Automated Multi-Label Error Analysis (`evals/analyze_results.py`)
+- **Context:** Single aggregate metrics hide *why* queries failed or why latency spiked, and real failures often co-occur on the same case (e.g., `g14` had both `metric_brittleness` and `rate_limit_latency`).
+- **Decision:** Build `classify_case` + `analyze_results` (`evals/analyze_results.py`) assigning multiple axial failure labels per case (`provider_or_generation_error`, `retrieval_false_pass`, `retrieval_miss`, `false_abstention`, `citation_error`, `metric_brittleness`, `rate_limit_latency`), tracking wasted tokens/latency on unanswerable queries, and reading optional JSONL spans (`load_spans`).
+- **Consequence:** Directly exposed that `v1`'s `g21–g25` wasted `6,010` tokens (`170.3s`) due to an uncalibrated `min_score=0.20` gate and that `g07`/`g11` were LLM-call fallback errors rather than retrieval misses.
+
+---
+
+## ADR-016: Binary LLM-as-a-Judge & Chance-Corrected Calibration (`evals/judge.py`)
+- **Context:** Substring keyword matching penalizes correct paraphrased answers (e.g., `g14`), while 1–5 Likert LLM scales drift inconsistently across runs.
+- **Decision:** Use structured binary verdicts (`faithful: bool`, `answers_query: bool`, `reason: str`) at `temperature=0.0`, paired with `compute_judge_agreement` and `compute_cohens_kappa` to calibrate the judge against human-labeled examples.
+- **Consequence:** Separates faithfulness (grounding) from answer relevance and prevents trusting an uncalibrated judge blindly.
+
+---
+
+## ADR-017: Two-Pass Chain-of-Verification & Balanced-Accuracy Abstention Tuning
+- **Context:** Even answers with valid `[1]` citations can sneak unsupported numeric/factual claims into prose, and optimizing abstention threshold with plain accuracy fails on imbalanced datasets (20 answerable vs. 5 unanswerable).
+- **Decision:** Implement `ChainOfVerification` (`src/veriops/security/verifier.py`) with two structured passes (extract atomic claims $\to$ verify each claim independently against evidence, short-circuiting to `passed=False` if `evidence_texts` is empty and failing closed on empty verdicts), plus `calibrate_abstention_threshold` maximizing `(TPR + TNR) / 2`.
+- **Consequence:** Catches claim-level hallucinations inside cited answers and replaces hand-guessed `min_score` values with a data-driven threshold.
