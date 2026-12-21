@@ -179,8 +179,6 @@ class IncrementalSyncer:
         # documents as new and retry indexing them.
         ids_to_remove = deleted_ids | modified_ids
 
-        old_chunk_counts = self.registry.get_chunk_counts(ids_to_remove)
-
         if ids_to_remove:
             self.registry.delete(ids_to_remove)
 

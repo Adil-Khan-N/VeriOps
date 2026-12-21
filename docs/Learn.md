@@ -210,3 +210,8 @@ Caller / Workflow
   1. **Why inject `chunker` as an optional callable into `IncrementalSyncer.__init__`?** So Step 2.2's heading-aware contextual chunker plugs into the exact same syncer with zero changes to `sync.py` (and unit tests can inject deterministic splitters like `"|"` to control exact chunk counts).
   2. **Why delete old registry rows before embedding and upsert only *after* `vector_store.add(...)` succeeds?** Crash safety / idempotency: if embedding fails mid-run, keeping the new hash (or old hash of a now-purged doc) would trick the next sync into skipping the un-indexed file forever. Deleting the old row before embedding ensures the next sync treats it as new and retries cleanly.
 - **Python Gotcha Caught in PR:** Always write `if not target_ids:` (truthiness) to check an empty `set`, never `target_ids is []` (identity check against a `list` literal—always `False`!).
+
+
+## Step 2.2 — Contextual Chunking, BM25 & Reciprocal Rank Fusion (v2)
+
+- Concept 1: Fixing "Orphan Chunks" With Contextual Headers

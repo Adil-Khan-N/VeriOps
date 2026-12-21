@@ -46,8 +46,9 @@ veriops\scripts\ask_rag.py
 
 2.1
 src/veriops/ingestion/sync.py
-
 veriops\src\veriops\adapters\key_pool.py
 veriops\tests\test_key_pool.py
 veriops\src\veriops\retrieval\vector_store.py - delete_by_doc_ids
 veriops\tests\test_sync.py
+
+    
