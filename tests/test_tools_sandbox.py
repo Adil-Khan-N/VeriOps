@@ -329,7 +329,7 @@ def test_docker_sandbox_success_with_fake_runner() -> None:
 
     assert len(calls) == 1
 
-    command, kwargs = calls[0]
+    _command, kwargs = calls[0]
 
     assert kwargs["input"] == "print('Hello from sandbox!')"
     assert kwargs["shell"] is False

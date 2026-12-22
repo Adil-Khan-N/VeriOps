@@ -1,5 +1,4 @@
 import asyncio
-
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -7,9 +6,9 @@ from unittest.mock import Mock
 import pytest
 
 from veriops.security.guardrails import (
+    scan_output_for_leaks_and_xss,
     validate_user_input,
     wrap_untrusted_document,
-    scan_output_for_leaks_and_xss,
 )
 from veriops.security.rate_limit import SlidingWindowRateLimiter
 from veriops.tools.repo_tools import resolve_safe_path

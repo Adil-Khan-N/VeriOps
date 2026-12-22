@@ -1,3 +1,5 @@
+import itertools
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from veriops.adapters.base import LLMClient, LLMMessage, LLMRequest
@@ -94,7 +96,7 @@ class ChainOfVerification:
         claims_result = extraction_response.parsed
 
         if not isinstance(claims_result, ClaimListSchema):
-            raise ValueError(
+            raise TypeError(
                 "Claim extraction did not return a valid ClaimListSchema."
             )
 
@@ -172,7 +174,7 @@ class ChainOfVerification:
         verification = verification_response.parsed
 
         if not isinstance(verification, ClaimVerificationSchema):
-            raise ValueError(
+            raise TypeError(
                 "Claim verification did not return a valid "
                 "ClaimVerificationSchema."
             )
@@ -235,7 +237,7 @@ def calibrate_abstention_threshold(
 
     midpoints = [
         (left + right) / 2.0
-        for left, right in zip(unique_scores, unique_scores[1:])
+        for left, right in itertools.pairwise(unique_scores)
     ]
 
     candidates = sorted(set(unique_scores + midpoints))

@@ -55,14 +55,14 @@ class VeriOpsStateMachine:
             propose_action_fn: Callable[
                 [AgentState], Awaitable[AgentState]
             ] | None = None,
-            limits: BudgetLimits = BudgetLimits(),
+            limits: BudgetLimits | None = None,
             clock: Callable[[], float] = time.monotonic,
     )->None:
         self.route_fn = route_fn
         self.retrieve_fn = retrieve_fn
         self.verify_fn = verify_fn
         self.propose_action_fn = propose_action_fn
-        self.limits = limits
+        self.limits = limits if limits is not None else BudgetLimits()
         self.clock = clock
 
     async def run(self, query: str) -> AgentState:

@@ -16,6 +16,12 @@ wheels/
 *.sqlite
 *.sqlite3
 .veriops_eval_index/
+.veriops_cli_index/
+.veriops_bench_index/
+.veriops_traces.jsonl
+*.gguf
+models/
+data/distill*/
 .pytest_cache/
 .ruff_cache/
 

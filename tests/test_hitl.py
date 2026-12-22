@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from pydantic import ValidationError
 
 from veriops.workflows.hitl import (
     AuditEntry,
@@ -269,7 +270,7 @@ def test_audit_entry_is_frozen(
         result_summary="Done",
     )
 
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         entry.decision = "rejected"
 
 

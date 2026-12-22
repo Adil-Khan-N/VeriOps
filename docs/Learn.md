@@ -269,3 +269,20 @@ Caller / Workflow
   1. **Why escape closing tags inside `wrap_untrusted_document`?** Without escaping `</untrusted_document>`, an attacker doc can close your delimiter early and masquerade as trusted instructions outside the untrusted block.
   2. **Why redact PII/secrets before logs as well as before LLM calls?** `traces.jsonl` and `audit.jsonl` sit on disk and get shared/analyzed; leaking a live key or email into logs is a real `LLM02` breach even if the LLM never sees it.
 - **Step 4.4 (`docs/THREAT_MODEL.md`, `tests/test_security_redteam.py`):** Full OWASP LLM Top 10 mapping verified by deterministic adversarial `pytest` tests.
+
+
+---
+
+### Milestone 5 Complete Notes (`5.1`–`5.4`)
+
+- **Step 5.1 (`workflows/model_router.py`):**
+  1. **Why escalate on `LLMOutputValidationError` from a tiny `1.5B` model, but fail fast on `LLMAuthError` from cloud?** A small local model may occasionally break strict JSON syntax—escalating to a stronger model solves it immediately. An `LLMAuthError` means your cloud credentials themselves are invalid, so calling a bigger model with the same broken key fails identically.
+  2. **Why return `attempts` and `escalation_reasons` inside `RoutingResult`?** Without routing telemetry, you can't measure how often the local model succeeds vs. escalates—or prove cost/latency savings!
+- **Step 5.2 (`evals/build_distill_dataset.py`, `scripts/expand_distill_data.py`):**
+  - Strictly filtered Teacher outputs produced **203 SFT train / 51 eval** + **555 DPO train / 147 eval** verified rows (3 deterministic hard negatives per answerable example: `0` fabricated citation, uncited answer, false abstention).
+- **Step 5.3 (`notebooks/train_qlora_dpo.ipynb`):**
+  - Trained `Qwen/Qwen2.5-1.5B-Instruct` on Kaggle T4 GPU (4-bit NF4 QLoRA SFT $\to$ DPO $\to$ FP16 merge).
+  - *Real-world debugging win:* Fixed `transformers` `tokenizer_config.json` `extra_special_tokens` list-vs-dict mismatch before running `llama.cpp/convert_hf_to_gguf.py`.
+  - Quantized **2,944.68 MiB FP16 (`16.00 BPW`) $\to$ 934.69 MiB `Q4_K_M` GGUF (`5.08 BPW`)**.
+- **Step 5.4 (`models/Modelfile`, `scripts/veriops_cli.py`):**
+  - Deployed locally via Ollama (`VERIOPS_LOCAL_MODEL=veriops-student`) and connected every Milestone `0`–`5` layer into one runnable CLI.

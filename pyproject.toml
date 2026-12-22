@@ -1,7 +1,7 @@
 [project]
 name = "veriops"
 version = "0.1.0"
-description = "Add your description here"
+description = "Evidence-First Engineering & Operations Copilot with Hybrid RAG, Verification, Security Guardrails, and Distilled Local Routing"
 readme = "README.md"
 authors = [
     { name = "Adil Khan N", email = "adilkhann724@gmail.com" }

@@ -5,9 +5,28 @@ import time
 from collections.abc import Callable, Sequence
 from typing import Any, Protocol, runtime_checkable
 
+import httpx
 import numpy as np
 
 from veriops.adapters.key_pool import APIKeyPool, NoActiveAPIKeysError
+
+try:
+    import httpx2
+except ImportError:  # pragma: no cover - optional runtime transport used by google-genai
+    httpx2 = None  # type: ignore[assignment]
+
+_EMBED_TRANSIENT_ERRORS: tuple[type[Exception], ...] = tuple(
+    cls
+    for cls in (
+        TimeoutError,
+        OSError,
+        httpx.TimeoutException,
+        httpx.RequestError,
+        getattr(httpx2, "TimeoutException", None),
+        getattr(httpx2, "RequestError", None),
+    )
+    if cls is not None
+)
 
 
 def l2_normalize(vectors: np.ndarray) -> np.ndarray:
@@ -126,9 +145,10 @@ class GeminiEmbedder:
 
         from google.genai.errors import APIError
 
-        max_attempts = len(self._clients) * (1 + self._max_cooldown_cycles)
-        last_error: APIError | None = None
+        max_attempts = len(self._clients) * (1 + self._max_cooldown_cycles) + 4
+        last_error: Exception | None = None
         response = None
+        transient_failures = 0
 
         for _ in range(max_attempts):
             try:
@@ -159,6 +179,13 @@ class GeminiEmbedder:
                         raise
                     continue
                 raise
+            except _EMBED_TRANSIENT_ERRORS as exc:
+                last_error = exc
+                transient_failures += 1
+                if transient_failures > 4:
+                    raise
+                self._sleep(min(8.0, 0.5 * (2 ** (transient_failures - 1))))
+                continue
 
         if response is None:
             assert last_error is not None
@@ -172,6 +199,20 @@ class GeminiEmbedder:
 
     def embed_texts(self, texts: list[str]) -> np.ndarray:
         return self._embed(texts, task_type="RETRIEVAL_DOCUMENT")
+
+    def embed_queries(self, queries: list[str], batch_size: int = 32) -> np.ndarray:
+        """Batch-embed retrieval queries with task_type=RETRIEVAL_QUERY."""
+        if not queries:
+            return np.empty((0, self.dimension), dtype=np.float32)
+
+        batches = [
+            self._embed(
+                queries[i : i + batch_size],
+                task_type="RETRIEVAL_QUERY",
+            )
+            for i in range(0, len(queries), batch_size)
+        ]
+        return np.ascontiguousarray(np.vstack(batches), dtype=np.float32)
 
     def embed_query(self, query: str) -> np.ndarray:
         return self._embed([query], task_type="RETRIEVAL_QUERY")[0]

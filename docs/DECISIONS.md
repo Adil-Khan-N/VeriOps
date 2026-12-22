@@ -164,3 +164,20 @@ This log records *why* key engineering and AI/ML design choices were made so fut
 ## ADR-020: Defense-in-Depth Guardrails & Automated OWASP Red-Team Suite
 - **Context:** Prompt instructions alone cannot stop delimiter breakout, secret leakage, XSS, or DoS/length-bomb abuse.
 - **Decision:** Layer `validate_user_input`, `wrap_untrusted_document` (escaping `<untrusted_document` / `</untrusted_document>` tags and `html.escape`-ing `doc_id`), `redact_pii` (`bearer_token` redacted before `secret`), `scan_output_for_leaks_and_xss`, and thread-safe `SlidingWindowRateLimiter`, mapped in `docs/THREAT_MODEL.md` and verified by `tests/test_security_redteam.py`.
+
+
+---
+
+## ADR-021: Task-Aware Model Routing, Escalation Cascade & Local Student Distillation (`v4`)
+- **Context:** Routing every request (classification, simple Q&A, complex debugging) to a frontier cloud model wastes latency and quota.
+- **Decision:** Implement `ModelRouter` (`src/veriops/workflows/model_router.py`) routing `classify`/`rewrite`/simple `qa` to local CPU Ollama (`qwen2.5:1.5b` / distilled `veriops-student` via `OpenAICompatibleAdapter`), `moderate` to `fast_model`, and `complex`/`investigate`/`action` to `smart_model`—escalating upward on transient/timeout/validation/quality failures while failing fast on `LLMAuthError`.
+- **Distillation Pipeline:** Synthesize verified `SFTExample` (`203` train / `51` eval) and deterministic hard-negative `DPOExample` (`555` train / `147` eval) JSONL datasets from real repo docs/code (`scripts/expand_distill_data.py` + `evals/build_distill_dataset.py`), fine-tune `Qwen/Qwen2.5-1.5B-Instruct` via 4-bit QLoRA SFT $\to$ DPO on a free Kaggle T4 GPU (`notebooks/train_qlora_dpo.ipynb`), and quantize to **`Q4_K_M` GGUF (`934.69 MiB`, `5.08 BPW`)** for local CPU Ollama deployment (`models/Modelfile`).
+- **End-to-End Integration:** Wire all guardrails, incremental sync, hybrid retrieval + reranking, model routing, citation verification, optional CoVe, output scanning, and JSONL tracing into `scripts/veriops_cli.py`.
+
+---
+
+## ADR-022: Quality-Gated Model Cascade & CI Eval Regression Gate
+- **Live Finding:** During end-to-end testing on `sample_kb/`, the distilled `veriops-student` model (`Q4_K_M`, Ollama ChatML template confirmed) ran on local CPU in `1.58s` warm (`4.80s` cold) at `$0.00` and returned valid `RAGAnswerSchema` JSON—but hallucinated a VeriOps repository path (`./src/veriops/adapters/sqla/test_sqla_deterministic.py`, `cited_indices=[]`) on `ERR_REDIS_POOL_EXHAUSTED` due to distillation domain skew (`scripts/expand_distill_data.py --kb-dir .` over-represented VeriOps source files vs. ops runbooks).
+- **Mitigation:** `verify_and_map_citations` failed closed (preventing hallucination leak), and `scripts/veriops_cli.py` now passes `_local_quality_check` into `ModelRouter.generate(..., quality_check=...)` so any uncited, invalid-citation, or abstained local output automatically escalates to `fast` (`gemini-3.5-flash-lite`) with `escalation_reasons` logged to `.veriops_traces.jsonl`. Pre-LLM reranker gating blocked unanswerable queries (`H100 GPU node taint policy`) at `score=0.000` with zero wasted tokens.
+- **CI Regression Gate:** Added zero-API-key `evals/ci_gate.py` (enforcing minimum floors over `docs/v1_results.json`) and `.github/workflows/ci.yml` (`ruff check .`, `pytest`, and `ci_gate.py` on every push/PR to `main`).
+- **Follow-up (Retraining):** Improving local Student answer quality directly requires regenerating `data/distill_scaled/` across mixed domains (ops runbooks, incidents, and docs—not just repo code) and repeating the QLoRA/DPO notebook run.

@@ -1,5 +1,4 @@
 import re
-
 from collections import defaultdict
 
 # Compile patterns once when the module is imported.

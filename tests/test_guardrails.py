@@ -1,14 +1,13 @@
 
 import pytest
 
-from veriops.security.pii import redact_pii
 from veriops.security.guardrails import (
+    scan_output_for_leaks_and_xss,
     validate_user_input,
     wrap_untrusted_document,
-    scan_output_for_leaks_and_xss,
 )
+from veriops.security.pii import redact_pii
 from veriops.security.rate_limit import SlidingWindowRateLimiter
-
 
 # -------------------------------------------------------------------
 # Fake clock
