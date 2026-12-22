@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "faiss-cpu>=1.16.1",
+    "fastmcp>=4.2.10",
     "google-genai>=3.8.0",
     "httpx>=0.29.0",
     "numpy>=2.5.5",

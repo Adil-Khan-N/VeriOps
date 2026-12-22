@@ -9,8 +9,8 @@ from veriops.security.verifier import (
     ClaimVerdict,
     ClaimVerificationSchema,
     VerificationResult,
+    calibrate_abstention_threshold,
 )
-from veriops.security.verifier import calibrate_abstention_threshold
 
 
 class FakeLLMClient:

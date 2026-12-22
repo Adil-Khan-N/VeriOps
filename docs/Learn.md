@@ -253,3 +253,19 @@ Caller / Workflow
   2. **Why optimize *balanced accuracy* instead of plain accuracy on 20 answerable vs. 5 unanswerable queries?**
      - With 80%/20% class imbalance, a lazy threshold that lets *everything* through still scores `80%` plain accuracy while catching `0%` of unanswerable queries! **Balanced accuracy** `(TPR + TNR) / 2` gives equal weight (`50%` each) to answering valid queries *and* rejecting unanswerable ones.
 - **Habit check:** Always pass `system_instruction=...` on `LLMRequest` (per `ADR-002`) instead of embedding `role="system"` inside `messages`.
+
+
+---
+
+### Milestone 4 Complete Notes (`4.1`–`4.4`)
+
+- **Step 4.1 (`workflows/router.py`, `workflows/state_machine.py`):**
+  - Each node (`route`, `retrieve`, `verify`, `propose_action`, `hitl_gate`, `finalize`) is a plain async function transforming `AgentState`.
+  - Unlike a linear script, the state machine branches (`qa`/`investigate`/`action`), loops (bounded `retrieve <-> verify`), and pauses (`hitl_gate`), enforcing `max_steps`, `max_tokens`, and `timeout_s` at every hop.
+- **Step 4.2 (`tools/repo_tools.py`, `tools/mcp_server.py`, `tools/sandbox.py`, `workflows/hitl.py`):**
+  - **Why `.resolve()` before `.is_relative_to()`?** Prevents symlink escapes, absolute-path overrides, and sneaky path normalization that bypass naive `".." not in rel_path` checks.
+  - **Why `idempotency_key` even with HITL?** HITL stops *unauthorized* actions; `idempotency_key` stops *duplicate* execution when retries replay an approved write.
+- **Step 4.3 (`security/pii.py`, `security/guardrails.py`, `security/rate_limit.py`):**
+  1. **Why escape closing tags inside `wrap_untrusted_document`?** Without escaping `</untrusted_document>`, an attacker doc can close your delimiter early and masquerade as trusted instructions outside the untrusted block.
+  2. **Why redact PII/secrets before logs as well as before LLM calls?** `traces.jsonl` and `audit.jsonl` sit on disk and get shared/analyzed; leaking a live key or email into logs is a real `LLM02` breach even if the LLM never sees it.
+- **Step 4.4 (`docs/THREAT_MODEL.md`, `tests/test_security_redteam.py`):** Full OWASP LLM Top 10 mapping verified by deterministic adversarial `pytest` tests.

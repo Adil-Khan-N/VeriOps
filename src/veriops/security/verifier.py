@@ -1,5 +1,7 @@
 from pydantic import BaseModel, ConfigDict, Field
+
 from veriops.adapters.base import LLMClient, LLMMessage, LLMRequest
+
 
 class ClaimListSchema(BaseModel):
     """Structured output containing claims extracted from an answer."""

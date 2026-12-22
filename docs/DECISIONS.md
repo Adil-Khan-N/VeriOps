@@ -143,3 +143,24 @@ This log records *why* key engineering and AI/ML design choices were made so fut
 - **Context:** Even answers with valid `[1]` citations can sneak unsupported numeric/factual claims into prose, and optimizing abstention threshold with plain accuracy fails on imbalanced datasets (20 answerable vs. 5 unanswerable).
 - **Decision:** Implement `ChainOfVerification` (`src/veriops/security/verifier.py`) with two structured passes (extract atomic claims $\to$ verify each claim independently against evidence, short-circuiting to `passed=False` if `evidence_texts` is empty and failing closed on empty verdicts), plus `calibrate_abstention_threshold` maximizing `(TPR + TNR) / 2`.
 - **Consequence:** Catches claim-level hallucinations inside cited answers and replaces hand-guessed `min_score` values with a data-driven threshold.
+
+
+---
+
+## ADR-018: Explicit Plain-Python State Machine & `IntentRouter`
+- **Context:** Unbounded agent loops (`while True`) risk infinite retries and runaway token spend, and heavy agent frameworks obscure control flow during learning and debugging.
+- **Decision:** Implement `IntentRouter` (`src/veriops/workflows/router.py`, structured `RouteDecision` using `system_instruction`) and `VeriOpsStateMachine` (`src/veriops/workflows/state_machine.py`) with typed `AgentState`, audit `history`, injectable node handlers, hard `BudgetLimits` (`max_steps=6`, `max_tokens=12_000`, `timeout_s=60.0`), and a fail-closed `hitl_gate` (`hitl_approved is None` $\to$ `"awaiting_hitl"`).
+- **Consequence:** Every transition is explicit, bounded, deterministic to test offline, and ready to route simple classification tasks to a local `$0` CPU model in Milestone 5.
+
+---
+
+## ADR-019: Separated Read-Only `FastMCP` Tools, Hardened Docker Sandbox & Idempotent HITL Executor
+- **Context:** Giving an LLM direct filesystem, shell, or external write access introduces path traversal, command injection, secret exfiltration, and duplicate side effects on retries.
+- **Decision:** Keep pure path-hardened tools in `src/veriops/tools/repo_tools.py` (`resolve_safe_path` using `.resolve()` + `.is_relative_to()`, `.env*` blocklist, `shell=False`) wrapped by a thin `FastMCP` server (`mcp_server.py`) with backend-bound `repo_root`. Run reproduction code via `DockerSandbox` (`--rm`, `--network=none`, `--read-only`, `--cap-drop=ALL`, `--security-opt=no-new-privileges`, `--pids-limit=64`, `python -I -` over stdin, output truncation). Execute write actions only through `HITLActionExecutor` (`src/veriops/workflows/hitl.py`) enforcing explicit approval, tool allow-list, `asyncio.Lock()`, `idempotency_key` deduplication (recorded only after success), and JSONL `audit.jsonl` logging.
+- **Consequence:** Code-investigation and action execution stay strictly least-privilege and 100% testable offline without Docker or MCP subprocesses.
+
+---
+
+## ADR-020: Defense-in-Depth Guardrails & Automated OWASP Red-Team Suite
+- **Context:** Prompt instructions alone cannot stop delimiter breakout, secret leakage, XSS, or DoS/length-bomb abuse.
+- **Decision:** Layer `validate_user_input`, `wrap_untrusted_document` (escaping `<untrusted_document` / `</untrusted_document>` tags and `html.escape`-ing `doc_id`), `redact_pii` (`bearer_token` redacted before `secret`), `scan_output_for_leaks_and_xss`, and thread-safe `SlidingWindowRateLimiter`, mapped in `docs/THREAT_MODEL.md` and verified by `tests/test_security_redteam.py`.
