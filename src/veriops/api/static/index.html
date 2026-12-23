@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VeriOps Studio</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">V</div>
+        <div>
+          <div class="brand-name">VeriOps Studio</div>
+          <div class="brand-sub">Evidence-First Copilot</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-btn active" data-tab="ask">Ask &amp; Cite</button>
+        <button class="nav-btn" data-tab="workspaces">Workspaces</button>
+        <button class="nav-btn" data-tab="repo">Repo &amp; Sandbox</button>
+        <button class="nav-btn" data-tab="traces">Traces</button>
+        <button class="nav-btn" data-tab="evals">Benchmarks &amp; CI</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="status-row">
+          <span class="dot" id="ollama-dot"></span>
+          <span id="ollama-status">Checking Ollama...</span>
+        </div>
+        <div class="status-meta" id="keys-status">Keys: —</div>
+        <div class="status-meta truncate" id="ws-status">WS: —</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">Ask &amp; Cite</h1>
+          <p class="subtitle" id="page-subtitle">Grounded RAG Q&amp;A with clickable citations, routing diagnostics, and CoVe verification.</p>
+        </div>
+        <div class="pill" id="active-model-pill">Loading models...</div>
+      </header>
+
+      <!-- TAB 1: ASK & CITE -->
+      <section class="tab active" id="tab-ask">
+        <div class="ask-layout">
+          <div class="ask-main card">
+            <div class="controls-bar">
+              <div class="segmented" role="group" aria-label="Pipeline mode">
+                <button class="seg-btn" data-mode="v2">v2 Hybrid</button>
+                <button class="seg-btn active" data-mode="v3">v3 Reranked</button>
+                <button class="seg-btn" data-mode="v4">v4 Local Cascade</button>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="cove-toggle" />
+                <span>CoVe Verify</span>
+              </label>
+              <label class="slider-wrap">
+                <span>min_score: <strong id="min-score-val">0.35</strong></span>
+                <input type="range" id="min-score" min="0" max="0.95" step="0.05" value="0.35" />
+              </label>
+            </div>
+
+            <div class="messages" id="messages">
+              <div class="empty-state">
+                Ask anything about the active workspace. Try:
+                <div class="sample-prompts">
+                  <button class="chip prompt-chip">How do we recover from ERR_REDIS_POOL_EXHAUSTED?</button>
+                  <button class="chip prompt-chip">What caused the 2026-04 502 incident?</button>
+                  <button class="chip prompt-chip">What is our H100 GPU node taint policy?</button>
+                </div>
+              </div>
+            </div>
+
+            <form class="composer" id="ask-form">
+              <textarea id="ask-input" rows="2" placeholder="Ask a question grounded in your workspace evidence... (Enter to send, Shift+Enter for newline)"></textarea>
+              <button type="submit" class="btn primary" id="ask-submit">Send</button>
+            </form>
+          </div>
+
+          <aside class="evidence-drawer card">
+            <div class="drawer-header">
+              <h2>Evidence Drawer</h2>
+              <span class="muted" id="evidence-count">No query yet</span>
+            </div>
+            <div class="evidence-list" id="evidence-list">
+              <p class="muted">Retrieved chunks and reranker scores will appear here. Click any <code>[1]</code> citation badge to highlight its source.</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TAB 2: WORKSPACES -->
+      <section class="tab" id="tab-workspaces">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Connect a Workspace</h2>
+            <p class="muted">Switch between presets or point VeriOps at any local codebase or Markdown docs folder. Incremental SHA-256 sync only re-embeds changed files.</p>
+            <div class="preset-list" id="preset-list"></div>
+            <form class="inline-form" id="workspace-form">
+              <input type="text" id="workspace-path-input" placeholder="e.g. C:\path\to\your\project or sample_kb" />
+              <button type="submit" class="btn primary" id="workspace-sync-btn">Sync Workspace</button>
+            </form>
+            <div id="sync-feedback" class="feedback"></div>
+          </div>
+
+          <div class="card">
+            <h2>Last SHA-256 Sync</h2>
+            <div class="kpi-grid" id="sync-kpis">
+              <div class="kpi"><div class="kpi-label">Documents</div><div class="kpi-value" id="sync-docs">—</div></div>
+              <div class="kpi"><div class="kpi-label">Chunks</div><div class="kpi-value" id="sync-chunks">—</div></div>
+              <div class="kpi"><div class="kpi-label">Added</div><div class="kpi-value green" id="sync-added">—</div></div>
+              <div class="kpi"><div class="kpi-label">Modified</div><div class="kpi-value amber" id="sync-modified">—</div></div>
+              <div class="kpi"><div class="kpi-label">Deleted</div><div class="kpi-value red" id="sync-deleted">—</div></div>
+              <div class="kpi"><div class="kpi-label">Unchanged</div><div class="kpi-value" id="sync-unchanged">—</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: REPO & SANDBOX -->
+      <section class="tab" id="tab-repo">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Safe Repo Search &amp; File Viewer</h2>
+            <p class="muted">Uses path-hardened <code>repo_tools.py</code> (blocks <code>.env*</code> and path traversal).</p>
+            <form class="inline-form" id="repo-search-form">
+              <input type="text" id="repo-search-input" placeholder="Search literal substring (e.g. ERR_REDIS_POOL_EXHAUSTED)" />
+              <button type="submit" class="btn primary">Search</button>
+            </form>
+            <div class="search-hits" id="repo-hits"></div>
+            <pre class="code-viewer" id="repo-file-viewer">Select a search hit to inspect bounded, numbered lines.</pre>
+          </div>
+
+          <div class="stack">
+            <div class="card">
+              <div class="drawer-header">
+                <h2>Recent Git Commits</h2>
+                <button class="btn" id="refresh-commits-btn">Refresh</button>
+              </div>
+              <ul class="commit-list" id="commit-list"></ul>
+            </div>
+
+            <div class="card">
+              <h2>Isolated Docker Sandbox (HITL)</h2>
+              <p class="muted">Runs Python with <code>--network=none --read-only --cap-drop=ALL</code>. Explicit approval required.</p>
+              <textarea id="sandbox-code" class="mono-input" rows="5">print("Hello from VeriOps isolated sandbox!")</textarea>
+              <div class="sandbox-actions">
+                <label class="toggle">
+                  <input type="checkbox" id="sandbox-approve" />
+                  <span>I approve running this script in Docker</span>
+                </label>
+                <button class="btn primary" id="sandbox-run-btn">Run Sandbox</button>
+              </div>
+              <pre class="code-viewer" id="sandbox-output">Sandbox output will appear here.</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: TRACES -->
+      <section class="tab" id="tab-traces">
+        <div class="drawer-header">
+          <div class="kpi-row" id="trace-kpis"></div>
+          <button class="btn" id="refresh-traces-btn">Refresh Traces</button>
+        </div>
+        <div class="trace-list" id="trace-list"></div>
+      </section>
+
+      <!-- TAB 5: BENCHMARKS & CI -->
+      <section class="tab" id="tab-evals">
+        <div class="card">
+          <div class="drawer-header">
+            <div>
+              <h2>Version Comparison Scoreboard (<code>golden_v1.jsonl</code>)</h2>
+              <p class="muted">Computed live from <code>docs/v*_results.json</code> using <code>evals/ci_gate.py</code> thresholds.</p>
+            </div>
+            <button class="btn" id="refresh-evals-btn">Refresh</button>
+          </div>
+          <div class="table-wrap" id="evals-table-wrap"></div>
+        </div>
+        <div class="card" style="margin-top: 16px;">
+          <h2>Metric Bars (Recall@5 / Keyword Hit / Citation Validity)</h2>
+          <div id="evals-bars" class="bars-grid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

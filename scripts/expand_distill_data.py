@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import random
 import sys
 from pathlib import Path
 from typing import Literal
@@ -48,14 +49,22 @@ from veriops.ingestion.loaders import load_directory
 from veriops.observability.cache import CachedLLMClient, SQLiteResponseCache
 from veriops.retrieval.embeddings import GeminiEmbedder
 from veriops.retrieval.vector_store import NumpyVectorStore
+from veriops.security.guardrails import wrap_untrusted_document
 from veriops.workflows.rag_qa import (
     RAGAnswerSchema,
     RAGPipeline,
-    format_evidence_context,
 )
 
-DEFAULT_OUT_DIR = REPO_ROOT / "data" / "distill_scaled"
+DEFAULT_OUT_DIR = REPO_ROOT / "data" / "distill_v2"
 DISTILL_CACHE_DB = REPO_ROOT / ".veriops_distill_cache.sqlite"
+DEFAULT_EXCLUDED_PREFIXES = (
+    "tests/",
+    "data/",
+    "notebooks/",
+    "models/",
+    "sample_kb/",  # Hold out sample_kb so golden_v1.jsonl stays leak-free.
+    ".veriops_",
+)
 
 SYNTHETIC_UNANSWERABLE_QUERIES: tuple[str, ...] = (
     "What is our Kubernetes GPU node taint policy for H100 inference pods?",
@@ -154,12 +163,15 @@ async def build_verified_examples(
     ) -> tuple[SFTExample | None, list[DPOExample]]:
         async with semaphore:
             retrieved = vector_store.search(query_vec, top_k=TOP_K)
-            evidence_context = format_evidence_context(retrieved)
-
+            # Match serving format (veriops_cli.py / run_benchmark.py v4) exactly.
+            wrapped_evidence = "\n\n".join(
+                f"[{i}] {wrap_untrusted_document(r.chunk.text, r.chunk.doc_id)}"
+                for i, r in enumerate(retrieved, start=1)
+            )
             user_prompt = (
-                "Answer the following question using the evidence below.\n\n"
+                "Answer the following question strictly using the untrusted evidence blocks.\n\n"
                 f"QUESTION:\n{query}\n\n"
-                f"EVIDENCE:\n{evidence_context}\n"
+                f"EVIDENCE:\n{wrapped_evidence}\n"
             )
             request = LLMRequest(
                 messages=[LLMMessage(role="user", content=user_prompt)],
@@ -231,17 +243,23 @@ async def run(args: argparse.Namespace) -> int:
         print("Error: GEMINI_API_KEY is not set in veriops/.env.", file=sys.stderr)
         return 1
 
-    kb_dir = Path(args.kb_dir).resolve()
-    documents = load_directory(kb_dir)
+    kb_dirs = [Path(p).resolve() for p in args.kb_dir]
+    documents = []
+    for kb_dir in kb_dirs:
+        loaded = load_directory(kb_dir)
+        print(f"Scanned {kb_dir}: {len(loaded)} files")
+        documents.extend(loaded)
+
     if not documents:
-        print(f"Error: no supported documents found in {kb_dir}", file=sys.stderr)
+        print(f"Error: no supported documents found in {kb_dirs}", file=sys.stderr)
         return 1
 
-    # Skip test files and data dumps so questions focus on real docs & code.
+    excluded = tuple(args.exclude_prefix)
+    # Skip test files, eval holdouts, caches, and data dumps so training stays diverse and leak-free.
     filtered_docs = [
         doc
         for doc in documents
-        if not doc.doc_id.startswith(("tests/", "data/", "notebooks/"))
+        if not any(part.startswith(excluded) for part in (doc.doc_id,))
         and len(doc.content.strip()) >= 200
     ]
     chunks = contextual_chunk_documents(
@@ -249,10 +267,14 @@ async def run(args: argparse.Namespace) -> int:
         chunk_size=args.chunk_size,
         overlap=args.overlap,
     )
-    selected_chunks = chunks[: args.max_chunks]
+    if len(chunks) > args.max_chunks:
+        # Uniform seeded sampling avoids over-representing the first alphabetical directory.
+        selected_chunks = random.Random(args.seed).sample(chunks, args.max_chunks)
+    else:
+        selected_chunks = chunks
     print(
         f"Loaded {len(filtered_docs)} docs -> {len(chunks)} contextual chunks "
-        f"(using {len(selected_chunks)} chunks)"
+        f"(sampled {len(selected_chunks)} chunks uniformly, seed={args.seed})"
     )
 
     embedder = GeminiEmbedder(
@@ -354,10 +376,21 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Generate scaled, verified SFT & DPO datasets from any repo/docs."
     )
-    parser.add_argument("--kb-dir", default=".", help="Directory of docs/code to distill from.")
+    parser.add_argument(
+        "--kb-dir",
+        nargs="+",
+        default=["."],
+        help="One or more directories of docs/code to distill from (mix docs + code for best results).",
+    )
+    parser.add_argument(
+        "--exclude-prefix",
+        nargs="*",
+        default=list(DEFAULT_EXCLUDED_PREFIXES),
+        help="Doc ID prefixes to exclude (defaults exclude sample_kb/ to prevent eval leakage).",
+    )
     parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR))
     parser.add_argument("--questions-per-chunk", type=int, default=3)
-    parser.add_argument("--max-chunks", type=int, default=80)
+    parser.add_argument("--max-chunks", type=int, default=160)
     parser.add_argument("--chunk-size", type=int, default=800)
     parser.add_argument("--overlap", type=int, default=150)
     parser.add_argument("--eval-ratio", type=float, default=0.2)

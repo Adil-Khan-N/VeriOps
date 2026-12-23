@@ -197,8 +197,22 @@ class GeminiEmbedder:
         )
         return l2_normalize(raw)
 
-    def embed_texts(self, texts: list[str]) -> np.ndarray:
-        return self._embed(texts, task_type="RETRIEVAL_DOCUMENT")
+    def embed_texts(self, texts: list[str], batch_size: int = 64) -> np.ndarray:
+        """Batch-embed documents safely under Gemini's 100-item batch limit."""
+        if not texts:
+            return np.empty((0, self.dimension), dtype=np.float32)
+
+        if batch_size < 1:
+            raise ValueError("batch_size must be >= 1")
+
+        batches = [
+            self._embed(
+                texts[i : i + batch_size],
+                task_type="RETRIEVAL_DOCUMENT",
+            )
+            for i in range(0, len(texts), batch_size)
+        ]
+        return np.ascontiguousarray(np.vstack(batches), dtype=np.float32)
 
     def embed_queries(self, queries: list[str], batch_size: int = 32) -> np.ndarray:
         """Batch-embed retrieval queries with task_type=RETRIEVAL_QUERY."""

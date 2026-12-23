@@ -6,10 +6,10 @@
     "abstained": false,
     "recall_at_k": 1.0,
     "reciprocal_rank": 1.0,
-    "keyword_hit_rate": 1.0,
+    "keyword_hit_rate": 0.5,
     "citation_valid": true,
-    "latency_ms": 13963.493899966124,
-    "total_tokens": 1029
+    "latency_ms": 15649.382599978708,
+    "total_tokens": 929
   },
   {
     "case_id": "g02",
@@ -18,10 +18,10 @@
     "abstained": false,
     "recall_at_k": 1.0,
     "reciprocal_rank": 1.0,
-    "keyword_hit_rate": 0.0,
+    "keyword_hit_rate": 0.5,
     "citation_valid": true,
-    "latency_ms": 14560.647500038613,
-    "total_tokens": 1047
+    "latency_ms": 6114.926799898967,
+    "total_tokens": 909
   },
   {
     "case_id": "g03",
@@ -32,8 +32,8 @@
     "reciprocal_rank": 1.0,
     "keyword_hit_rate": 1.0,
     "citation_valid": true,
-    "latency_ms": 16222.149999986868,
-    "total_tokens": 1100
+    "latency_ms": 6877.445799997076,
+    "total_tokens": 1024
   },
   {
     "case_id": "g04",
@@ -42,10 +42,10 @@
     "abstained": false,
     "recall_at_k": 1.0,
     "reciprocal_rank": 1.0,
-    "keyword_hit_rate": 0.0,
+    "keyword_hit_rate": 1.0,
     "citation_valid": true,
-    "latency_ms": 9143.710499978624,
-    "total_tokens": 963
+    "latency_ms": 7822.869299910963,
+    "total_tokens": 933
   },
   {
     "case_id": "g05",
@@ -56,8 +56,8 @@
     "reciprocal_rank": 1.0,
     "keyword_hit_rate": 1.0,
     "citation_valid": true,
-    "latency_ms": 8171.722200000659,
-    "total_tokens": 1025
+    "latency_ms": 7707.629399956204,
+    "total_tokens": 918
   },
   {
     "case_id": "g06",
@@ -68,8 +68,8 @@
     "reciprocal_rank": 1.0,
     "keyword_hit_rate": 1.0,
     "citation_valid": true,
-    "latency_ms": 10745.769200031646,
-    "total_tokens": 1069
+    "latency_ms": 8830.092700081877,
+    "total_tokens": 1029
   },
   {
     "case_id": "g07",
@@ -78,10 +78,10 @@
     "abstained": false,
     "recall_at_k": 1.0,
     "reciprocal_rank": 1.0,
-    "keyword_hit_rate": 0.0,
+    "keyword_hit_rate": 1.0,
     "citation_valid": true,
-    "latency_ms": 8658.232100016903,
-    "total_tokens": 1094
+    "latency_ms": 13325.307200080715,
+    "total_tokens": 1220
   },
   {
     "case_id": "g08",
@@ -92,8 +92,8 @@
     "reciprocal_rank": 1.0,
     "keyword_hit_rate": 1.0,
     "citation_valid": true,
-    "latency_ms": 12735.516100015957,
-    "total_tokens": 1174
+    "latency_ms": 8468.483800068498,
+    "total_tokens": 1106
   },
   {
     "case_id": "g09",
@@ -102,10 +102,10 @@
     "abstained": false,
     "recall_at_k": 1.0,
     "reciprocal_rank": 1.0,
-    "keyword_hit_rate": 0.0,
+    "keyword_hit_rate": 1.0,
     "citation_valid": true,
-    "latency_ms": 9703.842799994163,
-    "total_tokens": 1122
+    "latency_ms": 7490.3006999520585,
+    "total_tokens": 1112
   },
   {
     "case_id": "g10",
@@ -116,8 +116,8 @@
     "reciprocal_rank": 1.0,
     "keyword_hit_rate": 1.0,
     "citation_valid": true,
-    "latency_ms": 11483.910199953243,
-    "total_tokens": 1284
+    "latency_ms": 9938.029700075276,
+    "total_tokens": 1210
   },
   {
     "case_id": "g11",
@@ -126,10 +126,10 @@
     "abstained": false,
     "recall_at_k": 1.0,
     "reciprocal_rank": 1.0,
-    "keyword_hit_rate": 1.0,
+    "keyword_hit_rate": 0.5,
     "citation_valid": true,
-    "latency_ms": 7001.6560999793,
-    "total_tokens": 1258
+    "latency_ms": 11484.159599989653,
+    "total_tokens": 1043
   },
   {
     "case_id": "g12",
@@ -138,10 +138,10 @@
     "abstained": false,
     "recall_at_k": 1.0,
     "reciprocal_rank": 1.0,
-    "keyword_hit_rate": 0.0,
+    "keyword_hit_rate": 1.0,
     "citation_valid": true,
-    "latency_ms": 5252.563900023233,
-    "total_tokens": 931
+    "latency_ms": 8327.408500015736,
+    "total_tokens": 959
   },
   {
     "case_id": "g13",
@@ -152,8 +152,8 @@
     "reciprocal_rank": 1.0,
     "keyword_hit_rate": 1.0,
     "citation_valid": true,
-    "latency_ms": 9042.804799973965,
-    "total_tokens": 1062
+    "latency_ms": 6210.645699989982,
+    "total_tokens": 1014
   },
   {
     "case_id": "g14",
@@ -164,8 +164,8 @@
     "reciprocal_rank": 1.0,
     "keyword_hit_rate": 0.5,
     "citation_valid": true,
-    "latency_ms": 8943.722700001672,
-    "total_tokens": 1130
+    "latency_ms": 9831.255199969746,
+    "total_tokens": 1018
   },
   {
     "case_id": "g15",
@@ -176,8 +176,8 @@
     "reciprocal_rank": 1.0,
     "keyword_hit_rate": 0.5,
     "citation_valid": true,
-    "latency_ms": 7377.268599986564,
-    "total_tokens": 1061
+    "latency_ms": 8439.424699987285,
+    "total_tokens": 944
   },
   {
     "case_id": "g16",
@@ -188,8 +188,8 @@
     "reciprocal_rank": 1.0,
     "keyword_hit_rate": 0.0,
     "citation_valid": true,
-    "latency_ms": 12251.076199987438,
-    "total_tokens": 1139
+    "latency_ms": 13811.163399950601,
+    "total_tokens": 1185
   },
   {
     "case_id": "g17",
@@ -200,8 +200,8 @@
     "reciprocal_rank": 1.0,
     "keyword_hit_rate": 1.0,
     "citation_valid": true,
-    "latency_ms": 10193.049399997108,
-    "total_tokens": 1321
+    "latency_ms": 9552.857200033031,
+    "total_tokens": 1144
   },
   {
     "case_id": "g18",
@@ -210,10 +210,10 @@
     "abstained": false,
     "recall_at_k": 1.0,
     "reciprocal_rank": 1.0,
-    "keyword_hit_rate": 0.0,
+    "keyword_hit_rate": 1.0,
     "citation_valid": true,
-    "latency_ms": 9452.054199995473,
-    "total_tokens": 986
+    "latency_ms": 7908.02370000165,
+    "total_tokens": 960
   },
   {
     "case_id": "g19",
@@ -224,8 +224,8 @@
     "reciprocal_rank": 1.0,
     "keyword_hit_rate": 1.0,
     "citation_valid": true,
-    "latency_ms": 9844.732200028375,
-    "total_tokens": 1132
+    "latency_ms": 7779.193600057624,
+    "total_tokens": 1126
   },
   {
     "case_id": "g20",
@@ -236,8 +236,8 @@
     "reciprocal_rank": 1.0,
     "keyword_hit_rate": 1.0,
     "citation_valid": true,
-    "latency_ms": 20580.10739996098,
-    "total_tokens": 1287
+    "latency_ms": 9067.440299899317,
+    "total_tokens": 1114
   },
   {
     "case_id": "g21",
@@ -248,7 +248,7 @@
     "reciprocal_rank": null,
     "keyword_hit_rate": null,
     "citation_valid": true,
-    "latency_ms": 477.9387000016868,
+    "latency_ms": 2520.3031999990344,
     "total_tokens": 0
   },
   {
@@ -260,7 +260,7 @@
     "reciprocal_rank": null,
     "keyword_hit_rate": null,
     "citation_valid": true,
-    "latency_ms": 550.0507000251673,
+    "latency_ms": 6783.613699954003,
     "total_tokens": 0
   },
   {
@@ -272,7 +272,7 @@
     "reciprocal_rank": null,
     "keyword_hit_rate": null,
     "citation_valid": true,
-    "latency_ms": 2516.66009996552,
+    "latency_ms": 721.6938000638038,
     "total_tokens": 0
   },
   {
@@ -284,7 +284,7 @@
     "reciprocal_rank": null,
     "keyword_hit_rate": null,
     "citation_valid": true,
-    "latency_ms": 576.1922999517992,
+    "latency_ms": 451.905700028874,
     "total_tokens": 0
   },
   {
@@ -296,7 +296,7 @@
     "reciprocal_rank": null,
     "keyword_hit_rate": null,
     "citation_valid": true,
-    "latency_ms": 1203.1566000077873,
+    "latency_ms": 579.8878000350669,
     "total_tokens": 0
   }
 ]

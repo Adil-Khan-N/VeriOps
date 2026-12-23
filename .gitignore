@@ -18,6 +18,7 @@ wheels/
 .veriops_eval_index/
 .veriops_cli_index/
 .veriops_bench_index/
+.veriops_studio_indexes/
 .veriops_traces.jsonl
 *.gguf
 models/

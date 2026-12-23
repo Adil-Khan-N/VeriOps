@@ -109,9 +109,11 @@ def load_or_build_contextual_index(
         vector_store.add(chunks, vectors)
         BENCH_INDEX_DIR.mkdir(parents=True, exist_ok=True)
         vector_store.save(BENCH_INDEX_DIR)
-        meta_path.write_text(
+        bench_meta_path = BENCH_INDEX_DIR / "bench_meta.json"
+        bench_meta_path.write_text(
             json.dumps(
                 {
+                    "dimension": EMBEDDING_DIMENSION,
                     "num_documents": len(documents),
                     "num_chunks": len(chunks),
                     "chunking": "contextual",
