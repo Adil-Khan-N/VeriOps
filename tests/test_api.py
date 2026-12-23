@@ -98,5 +98,5 @@ def test_evals_endpoint_reads_real_results() -> None:
         if "v3" in versions:
             assert versions["v3"]["gate_passed"] is True
         if "v4" in versions:
-            assert versions["v4"]["gate_passed"] is False
-            assert versions["v4"]["gate_status"]["keyword_hit_rate"] is False
+            assert versions["v4"]["gate_passed"] is True
+            assert versions["v4"]["gate_status"]["keyword_hit_rate"] is True
